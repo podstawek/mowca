@@ -1,0 +1,547 @@
+# Mowca configuration — TEMPLATE.
+# Copy this file to config.toml and edit it for your setup:
+#     cp config.sample.toml config.toml
+# config.toml is gitignored, so your LAN details stay private.
+# (Alternatively point at another file with --config or the MOWCA_CONFIG env var.)
+#
+# Example addresses — replace with your own machines':
+#     192.168.1.10  the GPU server: speaches (STT, Kokoro/Piper TTS), llama-server, MQTT
+#     192.168.1.20  the Mac: Chatterbox, VOICEVOX, Bielik (MLX)
+#     192.168.1.30  the Spark: the slower, stronger LLM for deep answers
+#
+# Voice loop (`python -m mowca`): EVERY key in the voice loop's sections (all but
+# [battery], which has its own CLI) also has a command-line flag, noted as "CLI:" below; a flag
+# wins over this file for one run (`python -m mowca -h`). Keep it that way —
+# mowca/options.py declares both, tests/test_options.py enforces it.
+
+# --- Model stages: STT -> LLM -> TTS ------------------------------------------
+# Each stage talks to its own OpenAI-compatible endpoint, so WHERE a stage runs
+# is just its base_url: the GPU machine on the LAN today, a different host, or
+# http://localhost:... for a server running on the Pi itself. Stages are
+# independent — STT and TTS may share one speaches instance or be split.
+
+[stt]
+base_url = "http://192.168.1.10:8000/v1"   # speaches — CLI: --stt-url
+model = "deepdml/faster-whisper-large-v3-turbo-ct2"    # CLI: --stt-model
+# Language handling for the whole pipeline (docs/VOICES.md):
+#   false: one fixed `language` in every stage — STT is told it, the LLM
+#          replies in it, TTS uses the engine's voice for it. No detection cost.
+#   true:  Whisper detects each utterance's language; anything outside
+#          `languages` is transcribed again as the first entry. The LLM replies
+#          in, and TTS switches to the voice for, the detected language.
+auto_language = false  # CLI: --auto-language [CODES] (on), --language CODE (off)
+language = "en"        # the fixed language (ISO 639-1) when auto_language = false — CLI: --language
+languages = ["en"]     # allow-list (ISO 639-1) when auto_language = true; first = fallback — CLI: --auto-language en,pl
+# Polish only (`--language pl`; English untouched): another recogniser, and recordings to
+# choose one by — turbo made "jedenastu tepa" of Sam's Polish. The
+# candidates on macbox (deploy/stt/, :8007): mlx-community/whisper-large-v3-mlx,
+# …-turbo, mlx-community/parakeet-tdt-0.6b-v3; compare: python -m mowca.sttbench.
+pl_url = ""            # "" = base_url — CLI: --stt-pl-url
+pl_model = ""          # "" = model — CLI: --stt-pl-model
+record_in = ""         # a folder: each turn heard kept, WAV + heard.tsv — CLI: --record-in
+
+[llm]
+# Qwen3-30B-A3B-Instruct-2507 (MoE, ~3B active; UD-Q4_K_XL), default: first
+# sentence as fast as Dolphin 8B, better answers, tool calling (bench/llm/RESULTS.md).
+# Serve with --reasoning off --reasoning-format deepseek (README quick start).
+base_url = "http://192.168.1.10:8091/v1"   # llama-server — CLI: --llm-url
+model = "Qwen3-30B-A3B-Instruct-2507-UD-Q4_K_XL.gguf"   # llama-server ignores the name — CLI: --llm-model
+persona = "mowca.txt"   # system prompt: a path, or a file in personas/ — CLI: --personality
+context_tokens = 0      # window per conversation; 0 = ask llama-server — CLI: --llm-context-tokens
+
+[tts]
+base_url = "http://192.168.1.10:8000/v1"   # speaches (an engine table may override it) — CLI: --tts-url
+engine = "kokoro"      # preferred [tts.<engine>] table (CLI: --tts); a language it has
+                       # no voice for is spoken by the next table that has one
+
+# One table per TTS engine. Each is an OpenAI-compatible /v1/audio/speech model;
+# `voices` maps language -> voice: one for the fixed [stt] language, or for every
+# [stt] language when auto_language = true. `sample_rate` is the engine's native
+# PCM rate — required for anything that is not 24 kHz, or it plays at the wrong
+# pitch and speed (docs/VOICES.md). CLI, for the preferred engine: --tts MODEL,
+# --voice [LANG=]NAME (repeatable), --tts-sample-rate HZ, --tts-url URL.
+[tts.kokoro]
+model = "speaches-ai/Kokoro-82M-v1.0-ONNX-fp16"
+voices = { en = "bm_george" }   # British male; voice list in docs/VOICES.md
+
+# Piper (speaches): one voice per model, 22.05 kHz, ~150 voices incl. Polish.
+# Install first: python -m mowca --install-model <model id>
+[tts.piper]
+model = "speaches-ai/piper-pl_PL-gosia-medium"
+voices = { pl = "gosia" }
+sample_rate = 22050
+
+# Chatterbox Turbo (MLX) on a Mac (Apple Silicon): laughs, sighs, clears its throat —
+# the LLM is told the `sounds` and writes "[chuckle]"; other voices and the screen never
+# get them. Not the default: --tts chatterbox. Server and voices: deploy/chatterbox/.
+# First audio ~173 ms from the Pi (Kokoro on the 4090: ~193 ms).
+# [tts.chatterbox]
+# model = "chatterbox-turbo"
+# voices = { en = "george" }          # a clip you record or make: deploy/chatterbox/voices/george.wav (deploy/chatterbox/README.md)
+# base_url = "http://192.168.1.20:8004/v1"
+# sounds = ["laugh", "chuckle", "sigh", "cough", "clear throat"]   # those it makes heard
+# # (speech.AUDIBLE); gasp, groan, sniff, shush, crying, breath: a pause at most
+# sounds_rate = "normal"     # rare | normal | lively (sounds.py) — CLI: --tts-sounds-rate
+
+# Chatterbox Multilingual (MLX) on macbox, beside Turbo (:8004): Polish — and 22 other
+# languages — in Mowca's own cloned voice; no sounds ([laugh] is Turbo's). Not the default:
+#   python -m mowca --tts chatterbox_multilingual --language pl
+# The voice names the language, "pl:george". It makes a sentence whole (no streaming):
+# first audio ~1.3 s from the Pi (Turbo ~0.2 s, Piper ~0.2 s). Server,
+# voices and measurements: deploy/chatterbox/ (server_multilingual.py).
+[tts.chatterbox_multilingual]
+model = "chatterbox-multilingual"
+voices = { pl = "pl:george" }       # voices_multilingual/george.wav; "pl:gosia": Piper's
+base_url = "http://192.168.1.20:8005/v1"
+
+# Any other OpenAI-compatible TTS server works the same way (e.g. for Magpie,
+# which speaches does not offer) — give it its own base_url:
+# [tts.other]
+# model = "<model id>"
+# voices = { en = "<voice>" }
+# sample_rate = 22050                     # if not 24 kHz
+# base_url = "http://<host>:<port>/v1"
+
+[audio]
+# Mic: leave input_device_index unset — the ALSA default device (~/.asoundrc)
+# already picks the XVF3800's processed channel 0 and converts it to mono.
+# A raw PyAudio index bypasses that route; set one only to bench another mic.
+# input_device_index = 0          # CLI: --input-device N
+interrupt_rms_threshold = 1000  # barge-in gate on the ASR beam: Mowca's echo peaks ~300-900, a voice ~1,100-3,000; 600 interrupted itself — CLI: --interrupt-rms
+barge_in_hold_ms = 300          # a loud frame opens the gate this long: whole words reach the VAD — CLI: --barge-in-hold-ms
+barge_in_steady_rms = 1500      # a steady voice opens it too: ... frames over this in 300 ms (a voice over Mowca is mostly 1,100-2,600, the echo crosses 1,500 in lone frames; 0 = peaks only) — CLI: --barge-in-steady-rms
+barge_in_steady_frames = 5      # ... this many — CLI: --barge-in-steady-frames
+board_output = "asr"            # the XVF3800 output Mowca hears, set at every start: asr | processed | "" — CLI: --board-output
+board_dtsensitive = 13          # its double-talk setting (0-5, 10-15; -1 = leave) — CLI: --board-dtsensitive
+volume = 10                     # Mowca's voice 0-10, to start with (the amp knob is primary); by voice "voice louder", remembered in ~/.mowca/voice.json — CLI: --volume
+record_out = ""                 # a folder: each speech run kept as played, a WAV (playback.py) — CLI: --record-out
+
+[vad]
+# Silero VAD (Pipecat VADParams). It starts turns and spots pauses; each pause
+# of stop_secs asks Smart Turn v3 (already on by default in Pipecat 1.11)
+# whether the sentence is finished. Omitted keys take these values, not
+# Pipecat's own defaults (0.7 / 0.2 / 0.2 / 0.6).
+confidence = 0.5    # CLI: --vad-confidence
+start_secs = 0.1    # CLI: --vad-start-secs
+stop_secs = 0.2     # when Smart Turn is consulted — CLI: --vad-stop-secs
+min_volume = 0.0    # CLI: --vad-min-volume
+
+[turn]
+# End of turn, after Silero VAD spots a pause of [vad] stop_secs (mowca/turns.py,
+# TIME_COUNTERS.md). smart_turn: Smart Turn v3.2 (local, on the Pi) decides at
+# each pause whether the sentence is finished — patient with mid-sentence pauses,
+# quick after finished ones. silence: a fixed pause ends it.
+detector = "smart_turn"     # smart_turn | silence — CLI: --turn-detector
+silence_s = 0.6             # silence only: wait after the VAD pause (total stop_secs + this) — CLI: --turn-silence-secs
+max_silence_s = 3.0         # smart_turn only: silence that ends the turn even if "not finished" — CLI: --turn-max-silence-secs
+
+[lan_jobs]
+# LAN jobs (mowca/lan_jobs.py): what the house's scheduled jobs did.
+# Scheduled jobs report as retained JSON on home/jobs/<source>/<job>/status and
+# …/report (the format: mowca/lan_jobs.py) to the house MQTT broker; Mowca answers "did the backup work?" and
+# reports problems unprompted — failed/partial runs and overdue ones — in the
+# arrival greeting or at the next pause. Timers: TIME_COUNTERS.md.
+backend = "null"             # null (off) | mqtt — CLI: --lan-jobs
+broker = "192.168.1.10"         # MQTT broker (the GPU server) — CLI: --lan-jobs-broker
+port = 1883                 # CLI: --lan-jobs-port
+username = "mowca"          # read-only account — CLI: --lan-jobs-user
+password_file = "~/.config/mowca/mqtt.password"   # chmod 600 — CLI: --lan-jobs-password-file
+prefix = "home/jobs"        # topics: <prefix>/<source>/<job>/status|report — CLI: --lan-jobs-prefix
+announce = true             # report problems unprompted — CLI: --lan-jobs-announce on|off
+
+[announce]
+# The announcer (mowca/announce.py) tells things nobody asked for — LAN job
+# problems, house warnings, battery warnings, deep answers — at the next pause of
+# a session, or with the arrival greeting. Timers: TIME_COUNTERS.md.
+pause_s = 3.0               # waits for this much silence first — CLI: --announce-pause-secs
+
+[house]
+# House facts (mowca/house.py): "is gpubox up?", "how full is
+# bigpool?", "how hot is the Pi?". Only the commands in the tools.toml
+# allow-list are run — locally, or over SSH (key login, kept-open connections).
+# A background collector keeps readings fresh; a question about the machines gets
+# them appended. Problems (disk/pool nearly full, pool not healthy, hot GPU/Pi, a
+# watched host down) are reported unprompted like LAN job problems. Timers: TIME_COUNTERS.md.
+enabled = false             # CLI: --house on|off
+tools = "tools.toml"        # the allow-list; relative = the repo — CLI: --house-tools
+budget_ms = 80.0            # a question waits at most this for a stale reading — CLI: --house-budget-ms
+fresh_s = 90.0              # readings younger than this are used as they are — CLI: --house-fresh-secs
+announce = true             # report house problems unprompted — CLI: --house-announce on|off
+inventory = ""                # a machine registry folder (machines.yaml; see mowca/inventory.py): every machine on the network; a new computer told of once ("" = off) — CLI: --house-inventory
+
+[external]
+# External sources (mowca/external.py): the ONLY traffic that leaves the house
+# network, to the curated allow-list in external.toml. First source: Wikipedia
+# news — "What's in Wikipedia news?" gets one to three headlines and "Are you
+# interested in more news headlines?"; "yes" gets more; "more detail about the
+# <x> news" reads the article's lead. Offline: the last copy, or "can't reach".
+enabled = false             # CLI: --external on|off
+sources = "external.toml"   # the allow-list; relative = the repo — CLI: --external-sources
+wikipedia_contact = ""   # sent ONLY to Wikipedia, in its User-Agent (Wikimedia's API policy asks for one) — CLI: --external-wikipedia-contact
+
+[voices]
+# Speaker recognition (mowca/voices.py): each turn's voice is compared with the
+# voiceprints of the people enrolled, on the Pi's CPU while STT runs, and the time
+# stamp says "voice: Alex" or "voice: unknown". A guess, never proof of identity.
+# Enrol with the voice loop stopped: python -m mowca.voices enroll Alex (also: list,
+# forget, test). Voiceprints only, in ~/.mowca/voices/ (mode 600); no audio is kept.
+# Needs: pip install sherpa-onnx, and the model (docs/CLIENT.md).
+enabled = false            # CLI: --voices on|off
+model = "~/.mowca/models/nemo_en_titanet_small.onnx"   # CLI: --voices-model
+threshold = 0.5             # cosine similarity to be named — CLI: --voices-threshold
+min_seconds = 0.8           # shorter turns keep the last speaker or say "can't tell" — CLI: --voices-min-seconds
+# Learning a voice from talk: the turns said to Mowca in a voice it doesn't
+# know are kept for the session (voiceprints, never audio); once one voice has said ~20 s,
+# "learn my voice" enrols it — its name asked, read back, saved on yes — and with ask_new
+# Mowca asks a new voice its name itself, once a session. "Forget my voice" by the voice.
+learn = true                # CLI: --voices-learn on|off
+ask_new = true              # CLI: --voices-ask-new on|off
+
+[timers]
+# Timers and alarms (mowca/timers.py): "set a timer for 10 minutes", "pasta timer, nine
+# minutes", "remind me in 20 minutes to take the pizza out", "wake me at 7", "alarm for
+# tomorrow at 6:45", "every Tuesday at 8:32", "cancel the timer", "what timers are
+# running?", "list my alarms". Up to 8 timers (a week at most, to the second) and 8
+# alarms, kept in ~/.mowca/timers.json. When one comes: a chime and one sentence, again
+# every ring_every_s up to ring_times, or until someone speaks or says stop; the screen
+# shows the countdown and, ringing, a flashing hourglass or bell (docs/DISPLAY.md).
+enabled = true              # CLI: --timers on|off
+ring_times = 4              # CLI: --timers-ring-times
+ring_every_s = 15.0         # CLI: --timers-ring-every
+
+[music]
+# Music while idle (mowca/music.py): MP3s from a folder on a LAN machine, decoded there
+# (ssh + ffmpeg) and streamed as PCM into Mowca's own audio output — the reSpeaker's
+# echo-cancellation reference, so barge-in keeps working with music on. It fades in
+# once the screen has been idle for [display] saver_after_s (with the screensaver) and
+# out the moment someone speaks; the track resumes when the room is quiet again. By
+# voice: "play some music" (now), "stop the music", "skip", "what's playing?",
+# "music louder / quieter", "volume 50 percent", "mute". The output runs at 48 kHz
+# with music on.
+enabled = false             # CLI: --music on|off
+host = "fileserver"         # ssh host alias, as the user running Mowca — CLI: --music-host
+folder = "/srv/music"       # the MP3s there — CLI: --music-folder
+hot_folder = ""             # a copy on a disk that does not sleep, played instead while it has tracks (deploy/hotcache/: "/var/cache/mowca/music") — CLI: --music-hot-folder
+volume = 75                 # 0-100 to start with (100 full scale, half a dB a point); by voice "louder", "volume 50 percent", "mute"; remembered in ~/.mowca/music.json — CLI: --music-volume
+fade_in_s = 8.0             # CLI: --music-fade-in
+fade_out_s = 0.7            # CLI: --music-fade-out
+
+[currency]
+# Currency conversion at the European Central Bank's reference rates (mowca/currency.py,
+# external.toml [sources.frankfurter]): "how much is 37 złoty in euro?", "$50 in euro",
+# "the pound to euro rate". Read every 3 hours, every answer dated. Needs [external].
+enabled = false             # CLI: --currency on|off
+
+[japanese]
+# Japanese from the dictionaries, never from memory (mowca/japanese.py, external.toml
+# [sources.edrdg] and [sources.kanjivg]): JMdict, KANJIDIC2, KanjiVG and the Tatoeba
+# examples, downloaded into ~/.mowca/japanese.db (~150 MB) at first start and weekly at
+# night. "What's the kanji for cloud?", "how is this kanji built?", "what does 石炭 mean?",
+# "an example sentence with 雲"; the drawn kanji checked against the dictionary. Needs [external].
+enabled = false              # CLI: --japanese on|off
+
+[encyclopedia]
+# Wikipedia's articles (mowca/encyclopedia.py): "check in Wikipedia what synesthesia is?" —
+# the article's lead, from the house's own copy first (a kiwix-serve container on the LAN
+# serving Kiwix ZIM files: external.toml [sources.kiwix], deploy/kiwix/), Wikipedia online
+# as fallback ([sources.wikipedia]); "tell me more" reads on. The `wikipedia` tool for the
+# fast LLM and for the Spark's deep answers (looked at before the web). Needs [external].
+enabled = false              # CLI: --encyclopedia on|off
+
+[gaeilge]
+# Irish grammar and words from the dictionaries, never from memory (mowca/gaeilge.py,
+# external.toml [sources.bunamo], [sources.wiktionary_ga], [sources.tatoeba]): Foras na
+# Gaeilge's BuNaMo (every noun's gender, declension, genitive and plural, every verb's
+# forms — the Official Standard), Wiktionary's Irish (meanings, IPA, examples) and the
+# Tatoeba sentences, downloaded into ~/.mowca/gaeilge.db (~85 MB) at first start and
+# weekly at night. "What's the plural of madra?", "conjugate ith in the past tense", "is
+# teach masculine or feminine?", "what does bhfuil mean?", "an example sentence with
+# teach"; "is 'tá mé go maith' correct Irish?" asks An Gramadóir ([sources.gramadoir]).
+# The translator behind "how do you say dog in Irish?" (irish.py) is told the
+# dictionaries' word. Needs [external].
+enabled = false              # CLI: --gaeilge on|off
+
+[weather]
+# The weather in Ireland from Met Éireann (an example locale; mowca/weather.py,
+# external.toml [sources.weather]): the
+# regional forecast in words, the county's four days and the station's hourly
+# observation, read every 30 minutes. "What's the weather?", "will it rain
+# tomorrow?", "do I need an umbrella?", "weather for the weekend". Needs [external].
+enabled = false             # CLI: --weather on|off
+county = "CORK"             # CLI: --weather-county
+region = "MUNSTER"          # CONNAUGHT | ULSTER | LEINSTER | MUNSTER | DUBLIN — CLI: --weather-region
+station = "Cork_Airport"    # the hourly observation for "now" — CLI: --weather-station
+
+[sun]
+# Sunrise and sunset (mowca/sun.py), worked out here from the house's position — no
+# network. The greeting and the weather say whether it is light or dark out; "when
+# does the sun set?", "is it dark out?" are answered from the figures; the screensaver
+# shows a moon after sunset. SET THESE to your house's position (the example: Cork
+# Airport, Ireland).
+latitude = 51.8413          # CLI: --sun-latitude
+longitude = -8.4911         # east positive — CLI: --sun-longitude
+
+[news]
+# The news archive (mowca/newsarchive.py): every news source in external.toml
+# (kind = "news": CorkBeo for Cork; RTÉ for Ireland, Munster, Europe, the world)
+# read into one archive kept for good. Each new item is indexed in the background:
+# a gist, the places, topics (the everyday words to find it by), when it happened
+# or will happen, how much it matters; fresh Cork articles from free sources are
+# read for a short summary (paywalled ones never). Detail fades with age (today
+# and yesterday: full; 2-7 days: headlines; older: mentions) but nothing is
+# deleted. "What's the Cork news?", "world news", "what's on this weekend?", "any
+# traffic news?", "was there anything about bus accidents in Cork in the past few
+# days?", "tell me more about …". Needs [external].
+enabled = false             # CLI: --news on|off
+archive = "~/.mowca/news.db"   # CLI: --news-archive
+index_with = "deep"         # deep = the Spark, llm = the voice LLM, off — CLI: --news-index-with
+greeting = false            # one sentence of the most important news on arrival — CLI: --news-greeting
+headline_pause_s = 1.2      # silence between headlines; each one's key words on the matrix — CLI: --news-headline-pause
+
+[calc]
+# Exact calculations (mowca/calc.py): a question that clearly asks for arithmetic
+# ("17 times 23", "15 percent of 80"), a unit conversion ("5 miles in km"; pints
+# and gallons imperial, a cup 250 ml), world time ("what time is it in Tokyo")
+# or a date ("how long till Halloween") gets the exact result added; the LLM only
+# says it. Clearly asked but not computable: the LLM is told to say so, not guess.
+enabled = true              # CLI: --calc on|off
+
+[tools]
+# LLM tool calling (mowca/tools.py): the LLM may call the calculations and the
+# house's live facts (machines, jobs, battery) itself, for questions the rules
+# above missed — one extra LLM round (~0.1-0.3 s) when it does. Needs a
+# tool-capable LLM (Qwen3-30B-A3B: yes; Dolphin 8B: no). Every call is logged.
+enabled = true             # CLI: --tools on|off
+timeout_s = 5.0             # a tool call longer than this is abandoned — CLI: --tools-timeout-secs
+
+[background]
+# Background research (mowca/doubt.py): after an answer the fast LLM gave from memory —
+# something that may have changed, a specific fact (a name's origin, a date, where a
+# place is), or a hedge — a side check (off the critical path) asks whether research
+# would change it; an answer the person doubts ("are you sure?") is checked anyway.
+# shadow: only logged, for review (python -m mowca.doubt report);
+# on: the Spark checks it while free (lowest priority: dropped for any request of the
+# person's, one at a time, 6 an hour at most) and a correction is told at the next
+# pause; when it agrees, nothing is said.
+mode = "shadow"             # off | shadow | on — CLI: --background
+web = true                  # research may search the web — CLI: --background-web on|off
+
+[memory]
+# Remembering (mowca/memory.py): "please remember that Sam is my son", "forget that",
+# "what do you remember?". Mowca says the fact back ("I'll remember that Sam is your
+# son — right?") and keeps it on yes. Each fact is its teller's, by voice: everyone's
+# are known, only your own can be changed or forgotten. Facts that matter in most
+# conversations go in the system prompt (refreshed when a conversation starts); the
+# rest come up when their subject does. Kept in a local file (mode 600).
+enabled = true              # CLI: --memory on|off
+path = "~/.mowca/memory.db" # CLI: --memory-path
+typed_owner = ""            # whose typed facts (--text, voices off) are: a name, or "" for nobody's — CLI: --memory-typed-owner
+
+[irish]
+# Irish said in an Irish voice (mowca/irish.py): "how do you say thank you in Irish?",
+# "jak się mówi dziękuję po irlandzku?" — the fast LLM translates (a place's Irish
+# name checked against the gazetteer; the Spark when it isn't on record), Mowca says a
+# lead-in, abair.ie says the Irish ([sources.abair] in external.toml), the spelling goes
+# on the matrix. Then "again", "slower", "check that with the Spark".
+enabled = true              # CLI: --irish on|off
+translate_with = "deep"     # deep (the Spark: far better Irish; 0.4-1.3 s, said while Mowca says the lead-in, which takes 2-4 s) | llm (the fast LLM, ~0.1 s, often wrong); [deep] off: llm — CLI: --irish-translate-with
+voice = "ga_MU_nnc_piper"   # Neasa (Munster); ga_UL_anb_piper, ga_CO_snc_piper, ga_MU_dms_piper — CLI: --irish-voice
+
+[voicevox]
+# Japanese said in a Japanese voice (mowca/voicevox.py): "how do you say coffee in
+# Japanese?", "how do you pronounce 雲?", "pronounce it" after a kanji — the dictionary's
+# word ([japanese]; else the fast LLM translates), a lead-in in Mowca's voice, then the
+# VOICEVOX Engine says it (on macbox, on the LAN: deploy/voicevox/README.md), the
+# reading checked against JMdict; the word on the matrix. Then "again", "slower".
+enabled = false             # CLI: --voicevox on|off
+base_url = "http://192.168.1.20:50021"  # the Mac running VOICEVOX — CLI: --voicevox-url
+speaker = 14                # 冥鳴ひまり; 29 No.7, 13 青山龍星, 11 玄野武宏, 2 四国めたん (curl URL/speakers) — CLI: --voicevox-speaker
+slow_speed = 0.7            # "slower" — CLI: --voicevox-slow
+
+[translate]
+# Polish said in Polish (mowca/translate.py): only under `--language pl` — English is
+# untouched. The fast LLM's own Polish was poor, its English is good: so it
+# answers in English, rules and tools as ever, and each sentence is translated by Bielik
+# 11B v3 (SpeakLeash, MLX on macbox: deploy/bielik/) just before the voice says it —
+# ~0.6 s a sentence, the first one waits. Bielik down at start: the LLM's own Polish, as
+# before; down later: that sentence in English. Try it: python -m mowca.translate "…".
+enabled = true              # CLI: --translate on|off (off: the LLM's own Polish)
+languages = ["pl"]          # the --language values translated — CLI: --translate-languages
+base_url = "http://192.168.1.20:8006/v1"   # mlx_lm.server on the Mac — CLI: --translate-url
+model = "speakleash/Bielik-11B-v3.0-Instruct-MLX-4bit"   # CLI: --translate-model
+timeout_s = 4.0             # a sentence not translated by then is said in English — CLI: --translate-timeout
+
+[journal]
+# Heard in passing (mowca/journal.py): what is said near Mowca without anyone asking it
+# to remember — said to it, its replies, overheard while told to keep quiet, talk in
+# the room not said to it — kept, and summarised by the Spark ([deep]) when it is free
+# and nobody has spoken for quiet_s: who said what and when, and the facts heard about
+# the household (plans, dates, likes). Kept apart from [memory] and less reliable: a
+# fact comes as "heard in passing — not confirmed" when its subject comes up, and "what
+# did we talk about yesterday?" gets the summaries. Never in the system prompt. Kept
+# in a local file (mode 600); review: python -m mowca.journal [summaries|facts|heard].
+enabled = false             # CLI: --journal on|off
+path = "~/.mowca/journal.db"  # CLI: --journal-path
+quiet_s = 600.0             # a stretch is over after this long with nothing said — CLI: --journal-quiet
+max_span_s = 3600.0         # a longer one is summarised in parts — CLI: --journal-max-span
+unaddressed = true          # talk not said to Mowca too (TV included: the Spark leaves it out) — CLI: --journal-unaddressed
+
+[deep]
+# Deep answers (mowca/deep.py): "think it through: …", "ask the
+# Spark …", "zastanów się …" — or "yes" after the LLM offers to think it
+# through — sends the question, with the recent conversation, to a slower and
+# stronger LLM in the background. Mowca acknowledges and carries on; "are you still
+# thinking?" gets the status; the answer is told at the next pause (or with the
+# arrival greeting). Timers: TIME_COUNTERS.md.
+enabled = false             # CLI: --deep on|off
+base_url = "http://192.168.1.30:8001/v1"   # the Spark — CLI: --deep-url
+model = "<model id>"   # CLI: --deep-model
+thinking = true             # reason before answering: better, ~10 s instead of ~3 s — CLI: --deep-thinking on|off
+web = true                  # search the web and read pages when the Spark thinks it needs to (DuckDuckGo) — CLI: --deep-web on|off
+offer = true                # the LLM may offer to think it through — CLI: --deep-offer on|off
+context_turns = 10          # recent exchanges sent along — CLI: --deep-context-turns
+max_jobs = 3                # questions at the same time — CLI: --deep-max-jobs
+timeout_s = 300.0           # give up (and say so) after this — CLI: --deep-timeout-secs
+
+[explore]
+# Exploring the machines (mowca/explore.py): through Mowca's
+# own read-only account on each machine — set up with deploy/hosts/install.sh,
+# whose key can run nothing but mowca-exec's checked, read-only commands.
+# Tools for the LLM: folder_size ("how big is the books folder on bigpool?",
+# from a nightly index), list_folders ("what's in there?"), top_processes
+# ("what's eating nasbox's CPU?"), lan_addresses, ping_hosts ("which machine
+# has the longest pings?"). Open questions go to
+# the investigator on the Spark ([deep]), which may run checked commands itself
+# and reports back at the next pause. Needs [house] and [tools].
+enabled = false             # CLI: --explore on|off
+max_steps = 8               # the investigator's commands per question — CLI: --explore-max-steps
+
+[power]
+# Mowca's own battery in the voice loop (mowca/power.py): "how's your battery?",
+# unprompted "battery low" (at [battery] low_percent, then critical_percent) and
+# "fully charged" (after the charger's taper), and the display's battery gauge
+# ([battery] display). Reads the battery daemon's estimate — run it as the
+# mowca-battery user service (docs/CLIENT.md). Timers: TIME_COUNTERS.md.
+enabled = true              # CLI: --battery on|off
+announce = true             # CLI: --battery-announce on|off
+
+[display]
+# Status display: null | console | hub75 — the 64x32 LED matrix (docs/DISPLAY.md) —
+# | terminal — the same picture drawn in the terminal; several: "hub75,terminal".
+# Its bottom two rows are the status strip, always: which parts of Mowca a turn
+# used (VAD, STT, LLM, rules/tools, DGX, outside LAN, TTS, done). CLI: --display
+backend = "null"
+brightness = 40             # percent — CLI: --display-brightness
+slowdown = 1                # raise to 2-4 on flicker or noise — CLI: --display-slowdown
+pio = false                 # the Pi 5's PIO block instead of RIO — CLI: --display-pio on|off
+text_panel = true           # --text: the 64x32 screen drawn at the top of the terminal — CLI: --display-text-panel on|off
+saver = true                # idle: the time on one half, the weather outside (temperature, an icon for the sky) on the other — CLI: --display-saver on|off
+saver_after_s = 60.0        # after this much quiet — CLI: --display-saver-after
+mouth = true                # nothing else to show: a mouth (the speakers are the eyes) — grin, flat, angry, sad, cunning, from the mood or at random; now and then over the screensaver — CLI: --display-mouth on|off
+rgb_order = "RGB"           # colour line order; RBG when green and blue come out swapped — CLI: --display-rgb-order
+
+[presence]
+# VL53L1X time-of-flight sensor on I2C (docs/WIRING.md, mowca/presence.py).
+# Someone nearer than distance_m AND nearer than the learned background (wall,
+# furniture) by margin_m, for enter_s, has arrived: Mowca starts listening and
+# greets them with an AI-written line. The session ends only when they are out
+# of range for leave_s AND nobody has spoken for quiet_s (so talking from just
+# outside the sensor's cone keeps it going): then the conversation is cleared
+# and listening stops. A sensor that fails falls back to always listening. Bench it with `python -m mowca.presence check|watch`.
+backend = "null"         # null (no sensor: always listening) | vl53l1x | sim — CLI: --presence
+distance_m = 3.0            # presence range; ~2-2.5 m is realistic on clothing in a lit room — CLI: --presence-distance
+margin_m = 0.3              # nearer than the background by at least this — CLI: --presence-margin
+enter_s = 0.4               # in range this long before "arrived" — CLI: --presence-enter-secs
+leave_s = 30.0              # out of range this long = gone — CLI: --presence-leave-secs
+quiet_s = 60.0              # ...AND nobody (person or Mowca) spoke for this long: session ends — CLI: --presence-quiet-secs
+gate_listening = true       # hear only people who are present — CLI: --presence-gate on|off
+                            # (with [address] on, the name is heard from anywhere: someone out of
+                            # view gets an answer only by saying "Mowca")
+                            # (while music plays the mic is open to the whole room anyway: [music])
+greeting = true             # AI-written greeting on arrival — CLI: --presence-greeting on|off
+opener = "engage"          # on arrival: engage (a question, a challenge — no weather or news) | greet — CLI: --presence-opener
+greet_cooldown_s = 600.0    # at most one greeting per this many seconds — CLI: --presence-greet-cooldown
+i2c_bus = 1                 # BCM 2/3, shared with the LTC2944 gauge — CLI: --presence-i2c-bus
+i2c_address = 0x29          # VL53L1X default — CLI: --presence-address
+xshut_gpio = 5              # BCM pin on XSHUT (pin 29), resets the sensor; -1 = not wired — CLI: --presence-xshut-gpio
+
+[control]
+# Run by voice (mowca/control.py). "Mowca, please shut down now" / "Mowca, please reboot now":
+# the whole phrase, with the name, every time. Each command needs a sudoers rule
+# (docs/CLIENT.md, /etc/sudoers.d/mowca-poweroff); empty: refused aloud.
+poweroff_cmd = ""   # CLI: --poweroff-cmd
+reboot_cmd = ""     # CLI: --reboot-cmd
+# Also by voice, no setting needed: "clear context"; "voice louder", "speak up", "voice
+# quieter", "voice volume 7", "what's your voice volume?".
+
+[address]
+# Answer only what is said to Mowca (mowca/address.py): a turn that names it ("Mowca,
+# what time is it?", "…, Mówco?"; Mocca, Moca, Mocha, Moka, Mokka, Movtza count too),
+# or any turn — anyone's — while a conversation goes on: Mowca spoke (a reply, the
+# arrival greeting) or a turn was let through less than window_s ago. The music's
+# commands ("skip", "louder") need no name. The rest is dropped unanswered; if it cut
+# Mowca off, Mowca carries on ("As I was saying — …"). Typed turns always count.
+# "Mowca, stop talking" / "shut up" / "bądź cicho" (on or off): it answers nothing until
+# called by name — it listens on, keeps what it hears, the music and the jobs go on.
+enabled = false             # CLI: --address on|off
+window_s = 30.0             # seconds after Mowca last spoke — CLI: --address-window
+stt_hint = "Talking to Mowca."  # Whisper's prompt: it spells the name ("" = none) — CLI: --address-hint
+
+[battery]
+# LTC2944 charge gauge + SoC engine (src/mowca/battery.py).
+# All keys optional (defaults below); CLI: python -m mowca.battery --help
+backend = "ltc2944"         # (default "auto") "ltc2944" on the box | "auto" (the simulator
+                            # only where there is no I2C bus: a dev box) | "sim"
+i2c_bus = 1                 # I2C bus (BCM 2/3), shared with the ToF later
+i2c_address = 0x64          # LTC2944 fixed slave address (no straps)
+shunt_ohms = 0.005          # Ohmite 13FPR005E, 4-terminal Kelvin, in battery+ (+/-12.8 A)
+max_current_a = 8.0         # BMS cap; `selftest` fails if a reading exceeds it
+sample_interval_s = 10.0    # daemon sampling period
+sample_gap_warn_s = 120.0   # longer => monitor was OFF: no phantom integration
+
+# Hardware coulomb-counter gap fill: the LTC2944 keeps counting Ah while the
+# daemon is off, so the blind window is refilled from its charge register.
+prescaler_m = 1024          # ACR LSB 0.85 mAh; rolls over past +/-27 Ah
+integrator = "chip"         # the SoC counts the chip's register each tick ("samples": current x time)
+sense_scale = 1.0           # scale on current and count (Mowca's gauge: 1.0, right within 1 %)
+current_offset_a = 0.0      # added to every current sample (A); Mowca's reads 55 mA too negative
+                            # against a multimeter (docs/BATTERY_ACCURACY.md) -> 0.055
+acr_offset_a = 0.0          # per hour, to the chip's own count; Mowca's: 0.030
+acr_gap_fill = true         # refill recorded gaps from the chip's Ah register
+acr_gap_max_s = 172800.0    # refuse the fill for gaps older than 48 h
+
+# SoC resync tuning (defaults sized for the 8Ah pack; see GLOSSARY anchors):
+capacity_ah = 8.0           # nameplate; a full charge -> empty cycle relearns it, within:
+capacity_max_ratio = 1.25   # ...nameplate x this (packs often beat the label) and min_capacity_ah
+min_capacity_ah = 4.0
+full_v = 14.2               # top anchor: bus above this... (needs a 14.6V LiFePO4 charger:
+                            # a 14.2V one sits on the line and never opens the window)
+taper_a = 0.4               # ...and charge current under C/20, sustained
+taper_secs = 900            # ...for this long -> anchored to 100%
+term_a = 0.8                # ...or: tail below C/10 at >= full_v, then the charger switches off
+term_window_s = 180.0       # ...within this long = full (terminating CC/CV chargers)
+top_cap_sec = 3600.0        # ceiling on the taper timer, so a long float cannot bank credit
+anchor_cooldown_s = 3600.0
+cutoff_v = 11.9             # bottom anchor + graceful shutdown (LiFePO4 discharge knee)
+soc_floor = 0.02            # bottom anchor parks here, not at 0%
+v_floor = true              # below ~12.9 V under load the voltage says what is left: a count
+v_floor_load_a = 0.2        # ...that says less is raised to it (needs this much discharge)
+charge_eff = 0.98           # charge-in discounted by this, never credited back
+low_percent = 15            # low-battery warning threshold
+critical_percent = 5        # last spoken warning before the cutoff
+ocv_seed = true             # a brand-new estimate starts from the voltage (50% on the flat middle)
+rest_hours = 2.0            # quiet time before resting-OCV sanity flags
+
+# State/history live outside the repo so the daemon and the bot share them:
+state_path = "~/.mowca/battery-state.json"        # persisted SoC + anchors
+history_path = "~/.mowca/battery-history.jsonl"   # JSONL trail ("" disables)
+
+# Battery gauge on the display: "always" | "on_demand" (after a battery
+# question, and while charging, full or low) | "low_only". Drawn by the voice
+# loop ([display] backend); the battery daemon itself only logs.
+display = "on_demand"
+poweroff_cmd = ""   # run 20 s after the battery is empty (cancelled if the charger comes); needs /etc/sudoers.d/mowca-poweroff
+# Simulator only (backend="sim"; harmless elsewhere):
+sim_start_soc = 0.35
+sim_interval_s = 60.0
+

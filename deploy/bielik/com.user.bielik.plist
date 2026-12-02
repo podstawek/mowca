@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Bielik 11B v3 (MLX, 4-bit) for Mowca on a Mac (macbox in the examples): Mowca's English
+     replies said in Polish under the optional, experimental "language pl" ([translate],
+     mowca/translate.py). Replace "you" in the paths below with your macOS user name. ~/Library/LaunchAgents/,
+     then launchctl load ~/Library/LaunchAgents/com.user.bielik.plist (deploy/bielik/README.md). -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.user.bielik</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/you/mlx-llm/.venv/bin/mlx_lm.server</string>
+		<string>--model</string>
+		<string>speakleash/Bielik-11B-v3.0-Instruct-MLX-4bit</string>
+		<string>--host</string>
+		<string>0.0.0.0</string>
+		<string>--port</string>
+		<string>8006</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/you</string>
+		<key>HF_HUB_OFFLINE</key>
+		<string>1</string>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/Users/you/mlx-llm</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>/Users/you/Library/Logs/bielik.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/you/Library/Logs/bielik.err.log</string>
+</dict>
+</plist>

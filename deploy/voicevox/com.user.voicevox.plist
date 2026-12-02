@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- VOICEVOX Engine for Mowca's optional Japanese on a Mac (macbox in the examples): ~/Library/LaunchAgents/, then
+     launchctl load ~/Library/LaunchAgents/com.user.voicevox.plist (deploy/voicevox/README.md).
+     ~/voicevox/current links to the unpacked release (0.25.2 tested).
+     Replace "you" in the paths below with your macOS user name. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.user.voicevox</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/you/voicevox/current/run</string>
+		<string>--host</string>
+		<string>0.0.0.0</string>
+		<string>--port</string>
+		<string>50021</string>
+		<string>--disable_mutable_api</string>
+		<string>--output_log_utf8</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/you</string>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/Users/you/voicevox/current</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>/Users/you/Library/Logs/voicevox.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/you/Library/Logs/voicevox.err.log</string>
+</dict>
+</plist>

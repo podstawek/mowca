@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mowca"
+version = "0.1.0"
+description = "Helpful multilingual voice assistant box — Raspberry Pi 5 edge client with GPU-backend STT/LLM/TTS"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "pipecat-ai[silero,openai,local]==1.11.*",  # pinned: latency work needs a fixed orchestrator
+    "pyaudio",
+    "pint>=0.24",   # unit conversions (mowca/calc.py)
+    "pillow",       # writing drawn for the matrix (mowca/glyphs.py)
+    "pyusb",        # the XVF3800's settings, set at every start (mowca/board.py)
+    "numpy",        # audio levels and gain per frame (mowca/bargein.py, pipeline.py)
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff",
+    "pytest",
+]
+# The LED matrix (hub75) is not on PyPI: rpi-rgb-led-matrix is built from source
+# in ~/code/vendor and its Python bindings installed into the venv (docs/CLIENT.md).
+doa = ["pyusb"]   # the XVF3800's voice direction (bench/xvf3800/doa.py)
+battery = ["smbus2>=0.4"]   # LTC2944 gauge (lazy import; tests don't need it)
+presence = ["vl53l1x>=0.0.7", "smbus2>=0.4"]   # VL53L1X ToF; + system lgpio (docs/CLIENT.md)
+lan-jobs = ["paho-mqtt>=2.1"]   # LAN jobs from the house MQTT broker (mowca/lan_jobs.py)
+voices = ["sherpa-onnx>=1.12", "soundfile"]
+inventory = ["pyyaml"]   # the machine registry (mowca/inventory.py)   # speaker recognition (mowca/voices.py)
+flags-build = ["cairosvg"]   # once: data/flags from flag-icons (python -m mowca.flags build)
+
+[project.scripts]
+mowca = "mowca.pipeline:main"
+mowca-battery = "mowca.battery:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mowca"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+# the calculator says "17 × 23" and "−5" aloud; these are the signs meant
+allowed-confusables = ["×", "−", "–"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

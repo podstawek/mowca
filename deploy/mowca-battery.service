@@ -1,0 +1,16 @@
+# Mowca battery daemon — owns the LTC2944 gauge, keeps the state-of-charge
+# estimate in ~/.mowca/battery-state.json every 10 s (the voice loop only reads
+# it), and logs to the journal. A systemd USER service, so it runs as your user;
+# with linger on it starts at boot without a login. Expects the repo at ~/mowca (%h/mowca). Install: docs/CLIENT.md.
+[Unit]
+Description=Mowca battery gauge daemon (LTC2944 state of charge)
+
+[Service]
+WorkingDirectory=%h/mowca
+ExecStart=%h/mowca/venv/bin/python -m mowca.battery -c config.toml daemon
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

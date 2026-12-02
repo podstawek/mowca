@@ -1,0 +1,204 @@
+# House facts — the ALLOW-LIST (src/mowca/house.py). AN EXAMPLE: edit it for your machines.
+# Mowca runs these commands and nothing else; the LLM never composes one.
+# Review every change here like code. Switched on by [house] in config.toml.
+#
+# The hosts below are examples — a Pi, a GPU server ("gpubox"), a Mac ("macbox"), a DGX
+# Spark and a Synology NAS ("nasbox"). Replace them with yours: the ssh alias in
+# ~/.ssh/config, the words people say for each, and only the facts that apply. Then set
+# up Mowca's read-only account on each (deploy/hosts/README.md).
+#
+# [hosts.<name>]   where facts run
+#   ssh        = alias in ~/.ssh/config (key login; a kept-open connection,
+#                ~30-50 ms per command). Omit for the Pi itself.
+#   label      = how Mowca names it
+#   words      = how people say it; a trailing * matches any ending
+#   watch_down = announce unprompted when it stops answering
+#   account    = Mowca's own read-only account there (deploy/hosts/install.sh).
+#                Once it answers, everything Mowca runs on that machine goes
+#                through it (mowca-exec checks each command); until then the
+#                facts use the ssh alias's login as before, and exploring is off.
+#
+# A computer in a machine registry ([house] inventory) needs no entry here: once
+# deploy/hosts/install.sh is done on it, Mowca takes it on by itself — uptime and
+# disks, through its own account only (explore.adopt). List a machine here for more
+# than that (GPU, pool, temperature), other words, or watch_down.
+#
+# [[facts]]        one command on one host
+#   every_s    = the background collector runs it this often
+#   parse      = summariser in house.py PARSERS: uptime | df | nvidia | zpool | vcgencmd_temp
+#                (df: every local disk the command lists, minus /boot, /run and
+#                such — a disk added or unmounted later needs no edit here)
+#   warn       = problem threshold (percent full, degrees); two readings in a row
+#                over it are announced once, like a failed job
+#   words      = topics that select this fact ("how full is the disk?")
+#   label      = how the reading names its subject (nvidia: "RTX 4090 GPU"), so
+#                two machines' GPUs are not taken for one
+
+[hosts.pi]
+account = "mowca"
+label = "Mowca's Pi"
+words = ["pi", "raspberry*", "yourself", "mowca", "mooftzah"]
+
+[hosts.gpubox]
+account = "mowca"
+ssh = "gpubox"
+label = "gpubox"
+words = ["gpubox", "gpu box", "server", "serwer*", "main machine"]
+watch_down = true   # Mowca's own STT/LLM/TTS server
+
+[hosts.macbox]
+account = "mowca"
+ssh = "macbox"
+label = "macbox"
+words = ["macbox", "mac box", "mac"]
+
+[hosts.spark]
+account = "mowca"
+ssh = "spark"
+label = "the DGX Spark"
+words = ["spark", "dgx"]
+watch_down = true   # deep answers go there
+
+[hosts.nasbox]
+# Synology DSM admits only administrators over SSH: Mowca's key runs mowca-exec
+# as that admin account (the policy holds; the separate-account wall does not).
+account = "nasadmin"
+ssh = "nasbox"
+label = "nasbox, the Synology NAS"
+words = ["nasbox", "nas", "synology"]
+
+# Topic words stay specific: plain "temperature", "hot" or "full" would catch
+# weather and dinner questions. "How hot is the Pi?" works through the host's
+# words (a host alone attaches all its facts).
+
+# --- the Pi
+[[facts]]
+name = "pi.up"
+host = "pi"
+command = "uptime"
+parse = "uptime"
+every_s = 60
+words = ["uptime", "load", "busy", "reboot*", "restart*", "obciąż*"]
+
+[[facts]]
+name = "pi.temp"
+host = "pi"
+command = "vcgencmd measure_temp"
+parse = "vcgencmd_temp"
+every_s = 60
+warn = 80           # the Pi 5 throttles at 85
+words = ["overheat*", "przegrz*", "cpu temperature"]
+
+[[facts]]
+name = "pi.disk"
+host = "pi"
+command = "df -Pkl -x tmpfs -x devtmpfs -x efivarfs -x squashfs -x overlay"
+parse = "df"
+every_s = 300
+warn = 90
+words = ["disk*", "disc*", "dysk*", "disk space", "free space", "storage", "miejsc* na dysku"]
+
+# --- gpubox
+[[facts]]
+name = "gpubox.up"
+host = "gpubox"
+command = "uptime"
+parse = "uptime"
+every_s = 60
+words = ["uptime", "load", "busy", "reboot*", "restart*", "obciąż*"]
+
+[[facts]]
+name = "gpubox.disk"
+host = "gpubox"
+command = "df -Pkl -x tmpfs -x devtmpfs -x efivarfs -x squashfs -x overlay"
+parse = "df"
+every_s = 300
+warn = 90
+words = ["disk*", "disc*", "dysk*", "disk space", "free space", "storage", "miejsc* na dysku",
+         "bigdisk", "big disk", "smalldisk", "small disk", "archive disk*",
+         "bigpool"]
+
+[[facts]]
+name = "gpubox.gpu"
+host = "gpubox"
+command = "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits"
+parse = "nvidia"
+every_s = 60
+warn = 85
+label = "RTX 4090 GPU"
+words = ["gpu", "graphics", "vram", "karta graficzna", "karty graficznej", "4090"]
+
+[[facts]]
+name = "gpubox.pool"
+host = "gpubox"
+command = "zpool list -H -o name,health,capacity"
+parse = "zpool"
+every_s = 300
+warn = 90
+words = ["bigpool", "pool", "zfs", "raid", "archive disk*", "storage"]
+
+# --- macbox (macOS)
+[[facts]]
+name = "macbox.up"
+host = "macbox"
+command = "uptime"
+parse = "uptime"
+every_s = 60
+words = ["uptime", "load", "busy", "reboot*", "restart*", "obciąż*"]
+
+[[facts]]
+name = "macbox.disk"
+host = "macbox"
+command = "df -Pk /System/Volumes/Data"
+parse = "df"
+every_s = 300
+warn = 90
+words = ["disk*", "disc*", "dysk*", "disk space", "free space", "storage", "miejsc* na dysku"]
+
+# --- the DGX Spark
+[[facts]]
+name = "spark.up"
+host = "spark"
+command = "uptime"
+parse = "uptime"
+every_s = 60
+words = ["uptime", "load", "busy", "reboot*", "restart*", "obciąż*"]
+
+[[facts]]
+name = "spark.disk"
+host = "spark"
+command = "df -Pkl -x tmpfs -x devtmpfs -x efivarfs -x squashfs -x overlay"
+parse = "df"
+every_s = 300
+warn = 90
+words = ["disk*", "disc*", "dysk*", "disk space", "free space", "storage", "miejsc* na dysku"]
+
+[[facts]]
+name = "spark.gpu"
+host = "spark"
+command = "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits"
+parse = "nvidia"
+every_s = 60
+warn = 85
+label = "GB10 GPU"
+words = ["gpu", "graphics", "vram", "karta graficzna", "karty graficznej", "gb10"]
+
+# --- nasbox (Synology DSM; read through Mowca's key as its admin account). / is DSM's own
+# 2 GB system partition: only the data volume is worth a reading.
+[[facts]]
+name = "nasbox.up"
+host = "nasbox"
+command = "uptime"
+parse = "uptime"
+every_s = 60
+words = ["uptime", "load", "busy", "reboot*", "restart*", "obciąż*"]
+
+[[facts]]
+name = "nasbox.disk"
+host = "nasbox"
+command = "df -Pk /volume1"
+parse = "df"
+every_s = 300
+warn = 90
+words = ["disk*", "disc*", "dysk*", "disk space", "free space", "storage", "miejsc* na dysku",
+         "volume*"]

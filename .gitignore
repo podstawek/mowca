@@ -1,0 +1,33 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+*.swp
+dist/
+build/
+
+# lgpio runtime notification pipe
+.lgd-nfy0
+
+# local audio test scratch files
+*.wav
+
+# Claude Code local session settings
+.claude/settings.local.json*
+
+# Private local config (copy config.sample.toml → config.toml and edit)
+config.toml
+config.*.toml
+!config.sample.toml
+
+# Latency harness output
+*.sqlite
+*.sqlite3
+
+# Ruff / pytest caches
+.ruff_cache/
+.pytest_cache/
+
+# Private words for tools/leak_check.py (the list itself is never published)
+.leakwords

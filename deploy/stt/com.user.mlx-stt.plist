@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Speech to text on a Mac (macbox in the examples; MLX): the candidates for Mowca's optional,
+     experimental Polish, side by side (deploy/stt/README.md). ~/Library/LaunchAgents/, then
+     launchctl load ~/Library/LaunchAgents/com.user.mlx-stt.plist. Replace "you" in the paths below with your macOS user name. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.user.mlx-stt</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/you/mlx-stt/.venv/bin/python</string>
+		<string>/Users/you/mlx-stt/server.py</string>
+		<string>--port</string>
+		<string>8007</string>
+		<string>--warm</string>
+		<string>mlx-community/whisper-large-v3-mlx</string>
+		<string>mlx-community/whisper-large-v3-turbo</string>
+		<string>mlx-community/parakeet-tdt-0.6b-v3</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/you</string>
+		<key>HF_HUB_OFFLINE</key>
+		<string>1</string>
+		<key>PATH</key>
+		<string>/Users/you/.local/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/Users/you/mlx-stt</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>/Users/you/Library/Logs/mlx-stt.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/you/Library/Logs/mlx-stt.err.log</string>
+</dict>
+</plist>

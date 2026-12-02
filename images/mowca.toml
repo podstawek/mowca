@@ -1,0 +1,58 @@
+# Mowca, from the front — drawn from a sketch (images/mowca.txt):
+# the top piece with its two k's, the plexiglass frame, the two speakers in the top
+# corners that are its eyes, the cables zigzagging behind the plexiglass, and the LED
+# matrix low on the face, smiling. 24x30: about the box's own 20 by 25 centimetres.
+title = "Mowca"
+words = ["look like", "looks like", "appearance", "describe yourself", "picture of you",
+         "picture of yourself", "draw yourself", "drawing of you", "show yourself",
+         "your face", "your frame", "your body", "your box", "your size", "how big are you",
+         "how tall are you", "your dimensions", "plexiglass", "plexi", "see-through",
+         "what are you made of", "outer look", "outside of you", "what you look"]
+needs = ["you", "your", "yourself", "mowca"]
+show_s = 25
+caption = ["Mowca", "25x20", "x10cm"]
+note = "itself, from the front: the frame, the speaker eyes, the cables, the screen's smile"
+art = '''
+........................
+.....TTkkTTTTTTkkTT.....
+.....TTkkTTTTTTkkTT.....
+.FFFFFFFFFFFFFFFFFFFFFF.
+.F....................F.
+.F..SSSS........SSSS..F.
+.F.SssssS......SssssS.F.
+.F.SsccsS......SsccsS.F.
+.F.SsccsS......SsccsS.F.
+.F.SssssS......SssssS.F.
+.F..SSSS........SSSS..F.
+.F....................F.
+.F....................F.
+.F............w.......F.
+.F..........ww........F.
+.F........ww..........F.
+.F.......w............F.
+.F........ww..........F.
+.F..........ww........F.
+.F............w.......F.
+.F....................F.
+.F.MMMMMMMMMMMMMMMMMM.F.
+.F.Md.d.d.d.d.d.d.d.M.F.
+.F.M.m.d.d.d.d.d.dmdM.F.
+.F.Md.m.d.d.d.d.dmd.M.F.
+.F.M.d.mmmmmmmmmmd.dM.F.
+.F.Md.d.d.d.d.d.d.d.M.F.
+.F.M.d.d.d.d.d.d.d.dM.F.
+.F.MMMMMMMMMMMMMMMMMM.F.
+.FFFFFFFFFFFFFFFFFFFFFF.
+'''
+
+[colours]
+T = "#4f6a78"   # the top piece
+k = "#9a9a9a"   # the two k's on it
+F = "#5a8ca0"   # the plexiglass frame's edge
+S = "#a0a0a8"   # a speaker's rim
+s = "#2c2c38"   # its cone
+c = "#d2d2dc"   # its centre cap
+w = "#e68c00"   # the cables
+M = "#3c3c3c"   # the LED matrix's panel
+d = "#161616"   # its LEDs, off
+m = "#e63c50"   # the mouth (mowca.mouth.LIP)

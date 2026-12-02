@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Chatterbox Turbo (MLX) for Mowca on a Mac (macbox in the examples): ~/Library/LaunchAgents/,
+     then launchctl load ~/Library/LaunchAgents/com.user.chatterbox.plist (deploy/chatterbox/README.md).
+     Replace "you" in the paths below with your macOS user name. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.user.chatterbox</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/you/mlx-tts/.venv/bin/python</string>
+		<string>/Users/you/mlx-tts/server.py</string>
+		<string>--port</string>
+		<string>8004</string>
+		<string>--voices</string>
+		<string>/Users/you/mlx-tts/voices</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/you</string>
+		<key>HF_HUB_OFFLINE</key>
+		<string>1</string>
+		<key>HF_HUB_DISABLE_TELEMETRY</key>
+		<string>1</string>
+		<key>DO_NOT_TRACK</key>
+		<string>1</string>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/Users/you/mlx-tts</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>/Users/you/Library/Logs/chatterbox.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/you/Library/Logs/chatterbox.err.log</string>
+</dict>
+</plist>

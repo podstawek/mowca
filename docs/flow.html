@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mowca · How a request flows</title>
+<style>
+  :root {
+    --bg: #0f1216; --panel: #161c24; --box: #1b232d; --line: #2c3a4b;
+    --text: #dbe4ee; --muted: #8fa0b3; --accent: #4ade80; --amber: #fbbf24;
+    --red: #f06a6a; --blue: #5fb2ff; --purple: #b58cff; --grey: #c3ccd6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 24px 16px 80px; }
+  .prose { max-width: 900px; }
+  header { border-bottom: 1px solid var(--line); padding: 32px 0 18px; }
+  .back { font-size: 13.5px; color: var(--muted); text-decoration: none; }
+  .back:hover { color: var(--accent); }
+  h1 { margin: 6px 0 6px; font-size: 27px; }
+  .sub { color: var(--muted); margin: 0; max-width: 900px; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+  nav a {
+    color: var(--text); text-decoration: none; font-size: 13.5px;
+    background: var(--panel); border: 1px solid var(--line);
+    padding: 5px 12px; border-radius: 999px;
+  }
+  nav a:hover { border-color: var(--accent); color: var(--accent); }
+  nav a:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  section { margin: 46px 0 0; }
+  h2 { font-size: 21px; margin: 0 0 12px; border-left: 4px solid var(--accent); padding-left: 10px; }
+  h3 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 10px 0; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px 20px; margin: 14px 0;
+  }
+  .callout { border-left: 4px solid var(--amber); max-width: 900px; }
+  .callout .why { color: var(--amber); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14.5px; }
+  .tablewrap { overflow-x: auto; max-width: 1100px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 12px; letter-spacing: .6px; }
+  tr:last-child td { border-bottom: none; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 13.5px;
+    background: #202a37; border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; }
+  ol.steps, ul.notes { padding-left: 22px; max-width: 900px; }
+  ol.steps li, ul.notes li { margin: 9px 0; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px;
+    vertical-align: -1px; border: 2px solid currentColor; }
+  .pi { color: var(--accent); } .bb { color: var(--blue); } .fe { color: var(--amber); }
+  .sp { color: var(--purple); } .net { color: var(--red); } .lan { color: var(--grey); }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13.5px; color: var(--muted); margin-top: 14px; }
+  .legend span { display: inline-flex; align-items: center; }
+  .sw { width: 28px; display: inline-block; margin-right: 7px; border-top: 3px solid var(--text); }
+  .sw.dash { border-top: 2px dashed var(--muted); }
+  .muted { color: var(--muted); }
+  figure { margin: 0; }
+  figcaption { color: var(--muted); font-size: 14px; margin-top: 10px; max-width: 900px; }
+  svg.diagram { width: 100%; height: auto; display: block; }
+  svg text { font-family: ui-monospace, Menlo, monospace; }
+  .scroll { overflow-x: auto; }
+  @media (max-width: 700px) { svg.diagram { min-width: 900px; } }
+  footer { margin-top: 64px; border-top: 1px solid var(--line); padding-top: 16px;
+    color: var(--muted); font-size: 13.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <a class="back" href="index.html">← All Mowca pages</a>
+  <h1>How a request flows — from the microphone to the speaker</h1>
+  <p class="sub">What happens to one spoken sentence, which model or service handles each
+  step, on which machine, and what Mowca reaches beyond the box — in the example setup
+  (gpubox, macbox and the Spark; substitute your own machines). Drawn from
+  <code>config.sample.toml</code> and <code>src/mowca/pipeline.py</code>.</p>
+  <nav>
+    <a href="#turn">One turn</a>
+    <a href="#reach">What Mowca reaches</a>
+    <a href="#steps">Step by step</a>
+    <a href="#models">Models</a>
+    <a href="#tools">Tools</a>
+    <a href="#outside">Outside the LAN</a>
+    <a href="#background">In the background</a>
+    <a href="#off">Optional and off</a>
+  </nav>
+  <div class="legend">
+    <span><i class="dot pi"></i>Pi 5 — the box itself</span>
+    <span><i class="dot bb"></i>gpubox — RTX 4090</span>
+    <span><i class="dot fe"></i>macbox — M3 Max Mac</span>
+    <span><i class="dot sp"></i>the Spark (spark) — DGX Spark</span>
+    <span><i class="dot lan"></i>other LAN machines</span>
+    <span><i class="dot net"></i>the internet</span>
+  </div>
+</header>
+
+<!-- ===================================================================== -->
+<section id="turn" style="margin-top:28px">
+  <h2>One turn</h2>
+  <div class="card scroll" style="padding:20px 22px">
+    <figure>
+      <svg class="diagram" viewBox="0 0 1400 560" role="img"
+           aria-label="One spoken turn: microphone, presence gate, barge-in gate, voice activity and end of turn, Whisper speech to text on gpubox, speaker ID, address gate, rules and context, main LLM on gpubox, reply tidy-up, Chatterbox text to speech on macbox, volume and resampling, the speaker, the LED matrix and memory">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#dbe4ee"/>
+          </marker>
+          <marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#8fa0b3"/>
+          </marker>
+        </defs>
+
+        <!-- row labels -->
+        <text x="20" y="52" fill="#8fa0b3" font-size="13" font-weight="bold">1 · HEARING</text>
+        <text x="20" y="212" fill="#8fa0b3" font-size="13" font-weight="bold">2 · DECIDING  ← read right to left</text>
+        <text x="20" y="382" fill="#8fa0b3" font-size="13" font-weight="bold">3 · SPEAKING</text>
+
+        <!-- ============ row 1 ============ -->
+        <g font-size="12" fill="#8fa0b3">
+          <rect x="20" y="66" width="255" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="34" y="92" fill="#dbe4ee" font-size="14.5" font-weight="bold">Microphone</text>
+          <text x="34" y="114">reSpeaker XVF3800, 4 mics</text>
+          <text x="34" y="131">hardware echo cancel, USB</text>
+          <text x="34" y="148">beam set at every start</text>
+
+          <rect x="295" y="66" width="255" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="309" y="92" fill="#dbe4ee" font-size="14.5" font-weight="bold">Presence gate</text>
+          <text x="309" y="114">VL53L1X distance sensor</text>
+          <text x="309" y="131">nobody in view: mic muted</text>
+          <text x="309" y="148">(the name still gets in)</text>
+
+          <rect x="570" y="66" width="255" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="584" y="92" fill="#dbe4ee" font-size="14.5" font-weight="bold">Barge-in gate</text>
+          <text x="584" y="114">while Mowca speaks, only</text>
+          <text x="584" y="131">loud speech gets through</text>
+          <text x="584" y="148">— that is how you cut in</text>
+
+          <rect x="845" y="66" width="255" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="859" y="92" fill="#dbe4ee" font-size="14.5" font-weight="bold">Voice activity</text>
+          <text x="859" y="114">Silero VAD: speech on/off</text>
+          <text x="859" y="131">Smart Turn v3.2: finished?</text>
+          <text x="859" y="148">(at most 3 s of silence)</text>
+
+          <rect x="1120" y="66" width="260" height="104" rx="10" fill="#1b232d" stroke="#5fb2ff" stroke-width="2"/>
+          <text x="1134" y="92" fill="#dbe4ee" font-size="14.5" font-weight="bold">Speech → text</text>
+          <text x="1134" y="114">Whisper large-v3-turbo</text>
+          <text x="1134" y="131">speaches · gpubox :8000</text>
+          <text x="1134" y="148">hint “Talking to Mowca…”</text>
+        </g>
+        <g stroke="#dbe4ee" stroke-width="2.5" fill="none" marker-end="url(#ah)">
+          <line x1="275" y1="118" x2="293" y2="118"/>
+          <line x1="550" y1="118" x2="568" y2="118"/>
+          <line x1="825" y1="118" x2="843" y2="118"/>
+          <line x1="1100" y1="118" x2="1118" y2="118"/>
+          <line x1="1250" y1="170" x2="1250" y2="224"/>
+        </g>
+
+        <!-- ============ row 2 (right to left) ============ -->
+        <g font-size="12" fill="#8fa0b3">
+          <rect x="1120" y="226" width="260" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="1134" y="252" fill="#dbe4ee" font-size="14.5" font-weight="bold">Who is speaking</text>
+          <text x="1134" y="274">TitaNet voiceprint, on Pi</text>
+          <text x="1134" y="291">adds “voice: Alex”</text>
+          <text x="1134" y="308">noise-only text dropped</text>
+
+          <rect x="845" y="226" width="255" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="859" y="252" fill="#dbe4ee" font-size="14.5" font-weight="bold">Said to Mowca?</text>
+          <text x="859" y="274">named, or within 30 s,</text>
+          <text x="859" y="291">or a music command</text>
+          <text x="859" y="308">quiet mode: name only</text>
+
+          <rect x="570" y="226" width="255" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="584" y="252" fill="#dbe4ee" font-size="14.5" font-weight="bold">Rules &amp; context</text>
+          <text x="584" y="274">~35 injectors, ~8 ms</text>
+          <text x="584" y="291">timers, music, sums,</text>
+          <text x="584" y="308">volume: answered here</text>
+
+          <rect x="295" y="226" width="255" height="104" rx="10" fill="#1b232d" stroke="#5fb2ff" stroke-width="2"/>
+          <text x="309" y="252" fill="#dbe4ee" font-size="14.5" font-weight="bold">Main LLM</text>
+          <text x="309" y="274">Qwen3-30B-A3B, 32k ctx</text>
+          <text x="309" y="291">llama-server · gpubox</text>
+          <text x="309" y="308">:8091 · calls tools ↓</text>
+
+          <rect x="20" y="226" width="255" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="34" y="252" fill="#dbe4ee" font-size="14.5" font-weight="bold">Reply tidy-up</text>
+          <text x="34" y="274">written-out calls run</text>
+          <text x="34" y="291">time stamps scrubbed</text>
+          <text x="34" y="308">[laugh] [sigh] kept rare</text>
+        </g>
+        <g stroke="#dbe4ee" stroke-width="2.5" fill="none" marker-end="url(#ah)">
+          <line x1="1120" y1="278" x2="1102" y2="278"/>
+          <line x1="845" y1="278" x2="827" y2="278"/>
+          <line x1="570" y1="278" x2="552" y2="278"/>
+          <line x1="295" y1="278" x2="277" y2="278"/>
+          <line x1="147" y1="330" x2="147" y2="394"/>
+        </g>
+        <!-- rules answer without the LLM -->
+        <path d="M697,330 V360 H215 V394" fill="none" stroke="#8fa0b3" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ahm)"/>
+        <rect x="330" y="350" width="214" height="20" rx="4" fill="#161c24"/>
+        <text x="437" y="364" fill="#8fa0b3" font-size="12" text-anchor="middle">rule answers skip the LLM</text>
+        <!-- not addressed -->
+        <path d="M972,330 V352" fill="none" stroke="#8fa0b3" stroke-width="2" stroke-dasharray="6 5"/>
+        <text x="972" y="368" fill="#8fa0b3" font-size="12" text-anchor="middle">not to Mowca: kept in the journal, no reply</text>
+
+        <!-- ============ row 3 ============ -->
+        <g font-size="12" fill="#8fa0b3">
+          <rect x="20" y="396" width="255" height="104" rx="10" fill="#1b232d" stroke="#fbbf24" stroke-width="2"/>
+          <text x="34" y="422" fill="#dbe4ee" font-size="14.5" font-weight="bold">Text → speech</text>
+          <text x="34" y="444">Chatterbox Turbo, “emma”</text>
+          <text x="34" y="461">macbox :8004, ~200 ms</text>
+          <text x="34" y="478">ja: VOICEVOX · ga: abair</text>
+
+          <rect x="295" y="396" width="255" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="309" y="422" fill="#dbe4ee" font-size="14.5" font-weight="bold">Volume &amp; 48 kHz</text>
+          <text x="309" y="444">voice volume, resampled</text>
+          <text x="309" y="461">for the board's output</text>
+          <text x="309" y="478">music is mixed in here</text>
+
+          <rect x="570" y="396" width="255" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="584" y="422" fill="#dbe4ee" font-size="14.5" font-weight="bold">Speaker</text>
+          <text x="584" y="444">XVF3800 out → HW-576 amp</text>
+          <text x="584" y="461">→ two 4 Ω speakers</text>
+          <text x="584" y="478">echo cancel hears it too</text>
+
+          <rect x="845" y="396" width="255" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="859" y="422" fill="#dbe4ee" font-size="14.5" font-weight="bold">LED matrix</text>
+          <text x="859" y="444">status strip: VAD STT LLM</text>
+          <text x="859" y="461">rules DGX LAN-out TTS</text>
+          <text x="859" y="478">caption, mouth, clock</text>
+
+          <rect x="1120" y="396" width="260" height="104" rx="10" fill="#1b232d" stroke="#4ade80" stroke-width="2"/>
+          <text x="1134" y="422" fill="#dbe4ee" font-size="14.5" font-weight="bold">Remembered</text>
+          <text x="1134" y="444">history, trimmed to fit</text>
+          <text x="1134" y="461">journal.db · memory.db</text>
+          <text x="1134" y="478">summed up by the Spark</text>
+        </g>
+        <g stroke="#dbe4ee" stroke-width="2.5" fill="none" marker-end="url(#ah)">
+          <line x1="275" y1="448" x2="293" y2="448"/>
+          <line x1="550" y1="448" x2="568" y2="448"/>
+        </g>
+        <g stroke="#8fa0b3" stroke-width="2" fill="none" stroke-dasharray="6 5" marker-end="url(#ahm)">
+          <line x1="825" y1="448" x2="843" y2="448"/>
+          <line x1="1100" y1="448" x2="1118" y2="448"/>
+        </g>
+
+        <!-- barge-in loop: the speaker's sound goes back to the echo canceller -->
+        <path d="M697,500 V530 H24 Q8,530 8,514 V130 Q8,118 18,118" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="3 5" marker-end="url(#ahm)"/>
+        <text x="300" y="548" fill="#fbbf24" font-size="12">the board hears its own output as a reference, so the mic can tell your voice from Mowca's</text>
+      </svg>
+    </figure>
+    <figcaption>Solid arrows: every turn. Dashed: only some turns, or alongside. The rules
+    run before the LLM, so a timer or a song starts in milliseconds and never waits for a
+    model. The voice starts after the first sentence of the reply, not the whole reply.</figcaption>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section id="reach">
+  <h2>What Mowca reaches</h2>
+  <div class="card scroll" style="padding:20px 22px">
+    <figure>
+      <svg class="diagram" viewBox="0 0 1400 690" role="img"
+           aria-label="Every service Mowca calls from the Pi: the main LLM, Whisper and Chatterbox on every turn; the Spark, VOICEVOX, optional Mac services, gpubox services, other LAN machines over SSH and the internet allow-list on demand">
+        <defs>
+          <marker id="bh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#dbe4ee"/>
+          </marker>
+          <marker id="bhm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#8fa0b3"/>
+          </marker>
+        </defs>
+
+        <!-- edges first, so boxes sit on top -->
+        <g stroke="#dbe4ee" stroke-width="3.5" fill="none" marker-start="url(#bh)" marker-end="url(#bh)">
+          <line x1="580" y1="286" x2="300" y2="156"/>
+          <line x1="700" y1="286" x2="700" y2="156"/>
+          <line x1="820" y1="286" x2="1100" y2="156"/>
+        </g>
+        <g stroke="#8fa0b3" stroke-width="2" fill="none" stroke-dasharray="7 6" marker-start="url(#bhm)" marker-end="url(#bhm)">
+          <line x1="526" y1="345" x2="346" y2="345"/>
+          <line x1="874" y1="345" x2="1041" y2="345"/>
+          <line x1="580" y1="416" x2="200" y2="535"/>
+          <line x1="660" y1="416" x2="525" y2="535"/>
+          <line x1="740" y1="416" x2="860" y2="535"/>
+          <line x1="820" y1="416" x2="1195" y2="535"/>
+        </g>
+
+        <!-- edge labels -->
+        <g font-size="12" text-anchor="middle">
+          <rect x="356" y="196" width="196" height="38" rx="5" fill="#161c24"/>
+          <text x="454" y="211" fill="#dbe4ee">chat + tool calls</text>
+          <text x="454" y="227" fill="#8fa0b3">streamed back</text>
+          <rect x="707" y="198" width="120" height="38" rx="5" fill="#161c24"/>
+          <text x="767" y="213" fill="#dbe4ee">audio →</text>
+          <text x="767" y="229" fill="#8fa0b3">← text</text>
+          <rect x="866" y="196" width="196" height="38" rx="5" fill="#161c24"/>
+          <text x="964" y="211" fill="#dbe4ee">sentence →</text>
+          <text x="964" y="227" fill="#8fa0b3">← audio, streamed</text>
+          <text x="436" y="334" fill="#8fa0b3">in the background</text>
+          <text x="958" y="334" fill="#8fa0b3">Japanese turns</text>
+        </g>
+
+        <!-- centre -->
+        <rect x="526" y="286" width="348" height="130" rx="12" fill="#1b232d" stroke="#4ade80" stroke-width="3"/>
+        <text x="700" y="318" fill="#dbe4ee" font-size="17" font-weight="bold" text-anchor="middle">Mowca · Pi 5</text>
+        <g font-size="12.5" fill="#8fa0b3" text-anchor="middle">
+          <text x="700" y="343">rules, tool calls, schedulers</text>
+          <text x="700" y="362">every request below starts here;</text>
+          <text x="700" y="381">answers come back the same way</text>
+          <text x="700" y="400">and light the status strip</text>
+        </g>
+
+        <!-- top row: every turn -->
+        <g font-size="12" fill="#8fa0b3">
+          <rect x="40" y="40" width="300" height="116" rx="10" fill="#1b232d" stroke="#5fb2ff" stroke-width="2"/>
+          <text x="56" y="66" fill="#dbe4ee" font-size="14.5" font-weight="bold">Main LLM · gpubox :8091</text>
+          <text x="56" y="88">Qwen3-30B-A3B, llama-server</text>
+          <text x="56" y="105">every reply, tool choice;</text>
+          <text x="56" y="122">captions, mouth, doubt</text>
+          <text x="56" y="139">pre-check, place picks</text>
+
+          <rect x="550" y="40" width="300" height="116" rx="10" fill="#1b232d" stroke="#5fb2ff" stroke-width="2"/>
+          <text x="566" y="66" fill="#dbe4ee" font-size="14.5" font-weight="bold">Whisper STT · gpubox :8000</text>
+          <text x="566" y="88">faster-whisper</text>
+          <text x="566" y="105">large-v3-turbo, speaches</text>
+          <text x="566" y="122">every turn heard, English</text>
+          <text x="566" y="139">OpenAI-style HTTP</text>
+
+          <rect x="1045" y="40" width="315" height="116" rx="10" fill="#1b232d" stroke="#fbbf24" stroke-width="2"/>
+          <text x="1061" y="66" fill="#dbe4ee" font-size="14.5" font-weight="bold">Chatterbox · macbox :8004</text>
+          <text x="1061" y="88">Chatterbox Turbo (MLX)</text>
+          <text x="1061" y="105">voice “emma”, every sentence</text>
+          <text x="1061" y="122">spoken; makes [laugh],</text>
+          <text x="1061" y="139">[sigh] and so on</text>
+        </g>
+
+        <!-- middle row -->
+        <g font-size="12" fill="#8fa0b3">
+          <rect x="40" y="280" width="306" height="140" rx="10" fill="#1b232d" stroke="#b58cff" stroke-width="2"/>
+          <text x="56" y="306" fill="#dbe4ee" font-size="14.5" font-weight="bold">The Spark · spark :8001</text>
+          <text x="56" y="328">Qwen3.8-Flash-Next, thinks</text>
+          <text x="56" y="345">“think it through”, research</text>
+          <text x="56" y="362">(web search via the Pi),</text>
+          <text x="56" y="379">journal summaries, Irish,</text>
+          <text x="56" y="396">doubt checks, investigator</text>
+
+          <rect x="1045" y="280" width="315" height="140" rx="10" fill="#1b232d" stroke="#fbbf24" stroke-width="2"/>
+          <text x="1061" y="306" fill="#dbe4ee" font-size="14.5" font-weight="bold">VOICEVOX · macbox :50021</text>
+          <text x="1061" y="328">Japanese said in a Japanese</text>
+          <text x="1061" y="345">voice (speaker 14)</text>
+          <text x="1061" y="362">150–270 ms a phrase</text>
+        </g>
+
+        <!-- bottom row: on demand -->
+        <g font-size="12" fill="#8fa0b3">
+          <rect x="40" y="535" width="300" height="130" rx="10" fill="#1b232d" stroke="#5fb2ff" stroke-width="2"/>
+          <text x="56" y="561" fill="#dbe4ee" font-size="14.5" font-weight="bold">macbox, optional · MLX</text>
+          <text x="56" y="583">Bielik :8006 (Polish,</text>
+          <text x="56" y="600">experimental), Chatterbox</text>
+          <text x="56" y="617">Multilingual :8005,</text>
+          <text x="56" y="634">speaches stand-in :8000</text>
+
+          <rect x="375" y="535" width="300" height="130" rx="10" fill="#1b232d" stroke="#5fb2ff" stroke-width="2"/>
+          <text x="391" y="561" fill="#dbe4ee" font-size="14.5" font-weight="bold">gpubox services</text>
+          <text x="391" y="583">MQTT :1883 home/jobs/#</text>
+          <text x="391" y="600">kiwix :8181 Wikipedia copy</text>
+          <text x="391" y="617">music: ssh ffmpeg, from</text>
+          <text x="391" y="634">the NVMe hot cache</text>
+
+          <rect x="710" y="535" width="300" height="130" rx="10" fill="#1b232d" stroke="#c3ccd6" stroke-width="2"/>
+          <text x="726" y="561" fill="#dbe4ee" font-size="14.5" font-weight="bold">LAN machines · SSH</text>
+          <text x="726" y="583">mowca-exec, read-only:</text>
+          <text x="726" y="600">gpubox macbox spark</text>
+          <text x="726" y="617">nasbox — as listed</text>
+          <text x="726" y="634">in tools.toml</text>
+
+          <rect x="1045" y="535" width="315" height="130" rx="10" fill="#1b232d" stroke="#f06a6a" stroke-width="2"/>
+          <text x="1061" y="561" fill="#dbe4ee" font-size="14.5" font-weight="bold">Internet · allow-list</text>
+          <text x="1061" y="583">Wikipedia, Met Éireann,</text>
+          <text x="1061" y="600">RTÉ, CorkBeo, Frankfurter,</text>
+          <text x="1061" y="617">abair.ie, DuckDuckGo;</text>
+          <text x="1061" y="634">https, cached on disk</text>
+        </g>
+      </svg>
+    </figure>
+    <figcaption>Thick lines: on every spoken turn. Dashed: only when a turn needs it, or in
+    the background. Nothing leaves the LAN except the addresses in
+    <code>external.toml</code> and the Spark's research fetches.</figcaption>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section id="steps" class="prose">
+  <h2>Step by step, with timings</h2>
+  <p>Timings are medians from real conversations (<code>docs/LATENCY.md</code>). The one
+  that matters is <strong>end of turn → first sound: 387 ms</strong> (p90 546 ms).</p>
+  <ol class="steps">
+    <li><span class="pi">●</span> <strong>The microphone</strong> picks you up; the board
+    cancels Mowca's own voice using what it is playing as a reference.</li>
+    <li><span class="pi">●</span> <strong>The presence gate</strong> mutes the microphone
+    when the distance sensor sees nobody — except that the name and music commands still
+    get through. Someone walking up gets a short opener from the main LLM.</li>
+    <li><span class="pi">●</span> <strong>The barge-in gate</strong>: while Mowca speaks,
+    only loud speech is let in, so you can interrupt but quieter sound around it cannot.</li>
+    <li><span class="pi">●</span> <strong>Silero VAD</strong> marks where speech starts and
+    stops; <strong>Smart Turn</strong> judges whether you have finished or only paused.</li>
+    <li><span class="bb">●</span> <strong>Whisper</strong> on gpubox turns the audio into
+    text, primed with “Talking to Mowca.” so it spells the name.
+    <span class="muted">(~390 ms to first byte)</span></li>
+    <li><span class="pi">●</span> <strong>Speaker ID</strong> (TitaNet, on the Pi) matches
+    the voice and adds “voice: Alex” to the turn.</li>
+    <li><span class="pi">●</span> <strong>The address gate</strong> decides whether this
+    was said to Mowca: the name, a reply within 30 s of Mowca speaking, a music command,
+    or an answer to a ringing timer. After “Mowca, stop talking” only the name wakes it.</li>
+    <li><span class="pi">●</span> <strong>Rules and context</strong> (about 35 small
+    injectors, ~8 ms in all) either answer on the spot — timers, music, counting, volume,
+    shutdown, sums — or add notes for the LLM: the time, weather, battery, memory, the
+    journal, news.</li>
+    <li><span class="bb">●</span> <strong>The main LLM</strong> writes the reply,
+    streamed. If it needs a fact it calls a tool (5 s limit), gets the result and goes on.
+    <span class="muted">(first token ~130 ms)</span></li>
+    <li><span class="pi">●</span> <strong>The reply is tidied</strong>: a tool call the
+    model wrote out as text is run instead of read aloud, internal stamps are removed,
+    sounds like [laugh] are kept rare, units are spelled out.</li>
+    <li><span class="fe">●</span> <strong>Chatterbox</strong> on macbox speaks it,
+    sentence by sentence, so the first sentence plays while the rest is still being
+    written. <span class="muted">(~200 ms to first byte)</span></li>
+    <li><span class="pi">●</span> <strong>Volume, 48 kHz, the amp, the speakers</strong>.
+    The LED matrix shows a one-word caption and the mouth; the status strip lights each
+    stage as it runs.</li>
+    <li><span class="pi">●</span> <strong>Afterwards</strong> the turn goes into the
+    conversation history and the journal; the doubt watcher may ask the Spark to check an
+    answer you questioned.</li>
+  </ol>
+</section>
+
+<!-- ===================================================================== -->
+<section id="models">
+  <h2>Models</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>What</th><th>Model</th><th>Where</th><th>Used for</th><th>Speed</th></tr></thead>
+    <tbody>
+      <tr><td>Speech → text</td><td>faster-whisper large-v3-turbo</td><td><span class="bb">●</span> gpubox :8000 (speaches)</td><td>every turn</td><td class="num">~390 ms</td></tr>
+      <tr><td>Main LLM</td><td>Qwen3-30B-A3B Instruct, Q4</td><td><span class="bb">●</span> gpubox :8091 (llama-server)</td><td>every answered turn, tool calls, small side jobs</td><td class="num">~130 ms first token</td></tr>
+      <tr><td>Text → speech</td><td>Chatterbox Turbo, “emma”</td><td><span class="fe">●</span> macbox :8004</td><td>everything Mowca says in English</td><td class="num">~200 ms first byte</td></tr>
+      <tr><td>Thinking model</td><td>Qwen3.8-Flash-Next</td><td><span class="sp">●</span> the Spark :8001</td><td>“think it through”, research, summaries, Irish, doubt checks</td><td class="num">~3–10 s</td></tr>
+      <tr><td>Japanese voice</td><td>VOICEVOX, speaker 14</td><td><span class="fe">●</span> macbox :50021</td><td>Japanese words and phrases</td><td class="num">150–270 ms</td></tr>
+      <tr><td>Irish voice</td><td>abair.ie, “Neasa”</td><td><span class="net">●</span> internet</td><td>Irish words and phrases</td><td class="num">0.2–0.5 s</td></tr>
+      <tr><td>Voice activity</td><td>Silero VAD</td><td><span class="pi">●</span> Pi</td><td>speech start and stop</td><td class="num">local</td></tr>
+      <tr><td>End of turn</td><td>Smart Turn v3.2</td><td><span class="pi">●</span> Pi</td><td>finished, or only pausing?</td><td class="num">local</td></tr>
+      <tr><td>Speaker ID</td><td>TitaNet-small (ONNX)</td><td><span class="pi">●</span> Pi</td><td>whose voice</td><td class="num">local</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section id="tools" class="prose">
+  <h2>Tools the main LLM can call</h2>
+  <p><strong>Rules first, tools for what the rules miss.</strong> Up to 35 tools are offered
+  to the main LLM by function calling; Mowca runs the call on the Pi and hands back the
+  result. The Spark's investigator runs its own commands through the same read-only
+  checker, up to 8 steps.</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Group</th><th>Tools</th><th>Reaches</th></tr></thead>
+    <tbody>
+      <tr><td>Numbers and time</td><td>calculate, convert_units, number_base, world_time, time_until, time_since, day_of_week, date_after</td><td><span class="pi">●</span> nothing — on the Pi</td></tr>
+      <tr><td>The house</td><td>machine_inventory, house_facts, folder_size, list_folders, top_processes, lan_addresses, ping_hosts, investigate</td><td><span class="lan">●</span> SSH to the LAN machines, <code>mowca-exec</code></td></tr>
+      <tr><td>Jobs and battery</td><td>job_status, battery_status</td><td><span class="bb">●</span> MQTT on gpubox · <span class="pi">●</span> the battery daemon's state file</td></tr>
+      <tr><td>Knowledge</td><td>wikipedia, wikipedia_headlines/detail, news_search, news_detail, about_myself</td><td><span class="bb">●</span> kiwix first, <span class="net">●</span> Wikipedia second; the local news store</td></tr>
+      <tr><td>Weather and money</td><td>weather, convert_currency</td><td><span class="net">●</span> Met Éireann, Frankfurter — cached</td></tr>
+      <tr><td>Languages</td><td>japanese_lookup/examples, irish_lookup/conjugate/examples/check</td><td><span class="pi">●</span> dictionaries on disk · <span class="net">●</span> An Gramadóir for checks</td></tr>
+      <tr><td>Screen</td><td>show_colour, show_text</td><td><span class="pi">●</span> the LED matrix</td></tr>
+      <tr><td>Hand-offs</td><td>think_it_through</td><td><span class="sp">●</span> the Spark</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section id="outside" class="prose">
+  <h2>Outside the LAN</h2>
+  <p>Only fixed https addresses listed in <code>external.toml</code>, results cached on
+  disk; plus the Spark's web research (DuckDuckGo, then public pages — never LAN
+  addresses).</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Service</th><th>For</th><th>How often</th></tr></thead>
+    <tbody>
+      <tr><td>Wikipedia (en, pl)</td><td>article leads and headlines, when kiwix has nothing</td><td>on demand</td></tr>
+      <tr><td>Met Éireann</td><td>weather here, and point forecasts for other places</td><td>every 30 min</td></tr>
+      <tr><td>RTÉ, CorkBeo (RSS)</td><td>the local news store (<code>news.db</code>)</td><td>every 15 min</td></tr>
+      <tr><td>Frankfurter (ECB)</td><td>exchange rates</td><td>every 3 h</td></tr>
+      <tr><td>abair.ie, An Gramadóir</td><td>Irish voice, Irish grammar check</td><td>on demand</td></tr>
+      <tr><td>BuNaMo, kaikki, Tatoeba, EDRDG, KanjiVG</td><td>Irish and Japanese dictionaries</td><td>weekly</td></tr>
+      <tr><td>DuckDuckGo + public pages</td><td>the Spark's research only</td><td>≤ 6 questions an hour</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Sunrise and sunset are computed on the Pi. The news feeds, weather and Irish sources are the example locale's (Ireland) — swap them in <code>external.toml</code>.</p>
+</section>
+
+<!-- ===================================================================== -->
+<section id="background" class="prose">
+  <h2>In the background</h2>
+  <ul class="notes">
+    <li><strong>Announcer</strong> — job, house, battery and Spark news, spoken after
+    a 3 s pause or with the greeting when you walk up.</li>
+    <li><strong>Journal</strong> — everything heard, said to Mowca or not, in
+    <code>journal.db</code>; the Spark summarises it after 10 minutes of quiet. That is what
+    answers “what did we talk about this morning?”.</li>
+    <li><strong>Memory</strong> — facts you ask it to keep, in <code>memory.db</code>; pinned
+    ones go into every prompt.</li>
+    <li><strong>Feeds</strong> — news, weather, currency and dictionaries refresh on their own
+    timers, so a question reads a local copy instead of waiting on the internet.</li>
+    <li><strong>Jobs</strong> — the nightly jobs on gpubox report over MQTT; Mowca listens
+    read-only.</li>
+    <li><strong>Hot cache</strong> (optional) — music and the Wikipedia copy mirrored to an
+    NVMe disk nightly, so everyday use does not spin up the archive disks.</li>
+    <li><strong>Machine inventory</strong> (optional) — a machine registry folder
+    (<code>[house] inventory</code>): every machine on the network, read again when it
+    changes; a new computer is told of once.</li>
+    <li><strong>Battery</strong> — a separate service, <code>mowca-battery</code>, owns the
+    gauge; Mowca only reads its state file.</li>
+  </ul>
+</section>
+
+<!-- ===================================================================== -->
+<section id="off" class="prose">
+  <div class="card callout">
+    <span class="why">Optional and off by default.</span>
+    Polish is experimental: the Bielik translator (macbox :8006), Chatterbox Multilingual
+    (:8005) and the Polish recognisers (:8007) run only under
+    <code>--language pl</code>. Kokoro and Piper on gpubox are the sample config's voices;
+    Chatterbox is a switch away (<code>--tts chatterbox</code>). Every feature beyond
+    hearing, thinking and speaking is a config section, off until you turn it on.
+  </div>
+</section>
+
+<footer>
+  Mowca · request flow · from <code>config.toml</code>, <code>external.toml</code>,
+  <code>tools.toml</code> and <code>src/mowca/pipeline.py</code> · update
+  this page when a model, a host or a service changes.
+</footer>
+</div>
+</body>
+</html>

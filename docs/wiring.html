@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mowca · System wiring</title>
+<style>
+  :root {
+    --bg: #0f1216; --panel: #161c24; --line: #2c3a4b;
+    --text: #dbe4ee; --muted: #8fa0b3; --accent: #4ade80; --amber: #fbbf24;
+    --red: #f06a6a; --blue: #5fb2ff; --purple: #b58cff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 24px 24px 80px; }
+  .prose { max-width: 900px; }
+  header { border-bottom: 1px solid var(--line); padding: 32px 0 18px; }
+  h1 { margin: 0 0 6px; font-size: 27px; }
+  h1 .chipname { color: var(--accent); font-family: ui-monospace, monospace; }
+  .sub { color: var(--muted); margin: 0; max-width: 900px; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+  nav a {
+    color: var(--text); text-decoration: none; font-size: 13.5px;
+    background: var(--panel); border: 1px solid var(--line);
+    padding: 5px 12px; border-radius: 999px;
+  }
+  nav a:hover { border-color: var(--accent); color: var(--accent); }
+  nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  section { margin: 46px 0 0; }
+  h2 { font-size: 21px; margin: 0 0 12px; border-left: 4px solid var(--accent); padding-left: 10px; }
+  h3 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 10px 0; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px 20px; margin: 14px 0;
+  }
+  .callout { border-left: 4px solid var(--amber); max-width: 900px; }
+  .callout .why { color: var(--amber); font-weight: 600; }
+  .danger { border-left: 4px solid var(--red); max-width: 900px; }
+  .danger .why { color: var(--red); font-weight: 600; }
+
+  /* component guide */
+  .guide { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .part { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .part .tag {
+    display: inline-block; font-family: ui-monospace, Menlo, monospace; font-size: 11px;
+    letter-spacing: .5px; text-transform: uppercase; padding: 2px 8px; border-radius: 999px;
+    margin-bottom: 8px; border: 1px solid currentColor;
+  }
+  .t-power { color: var(--red); } .t-sense { color: var(--blue); }
+  .t-logic { color: var(--purple); } .t-gnd { color: #c3ccd6; }
+  .t-audio { color: var(--amber); }
+  .part p { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+  .part p strong { color: var(--text); font-weight: 600; }
+
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14.5px; }
+  .tablewrap { overflow-x: auto; max-width: 900px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 12px; letter-spacing: .6px; }
+  tr:last-child td { border-bottom: none; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 13.5px;
+    background: #202a37; border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; }
+  pre { background: #10151c; border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; overflow-x: auto; font-size: 13.5px; line-height: 1.5; max-width: 900px; }
+  pre code { background: none; border: none; padding: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13.5px; color: var(--muted); margin-top: 14px; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .sw { width: 28px; border-top-style: solid; display: inline-block; }
+  ol.steps, ul.notes { padding-left: 22px; max-width: 900px; }
+  ol.steps li, ul.notes li { margin: 9px 0; }
+  figure { margin: 0; }
+  /* responsive: viewBox + width 100% means the diagram never needs scrolling */
+  svg.diagram { width: 100%; height: auto; display: block; }
+  svg text { font-family: ui-monospace, Menlo, monospace; }
+  footer { margin-top: 64px; border-top: 1px solid var(--line); padding-top: 16px;
+    color: var(--muted); font-size: 13.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <a href="index.html" style="font-size:13.5px;color:var(--muted);text-decoration:none">← All Mowca pages</a>
+  <h1 style="margin-top:6px">Mowca · system wiring — <span class="chipname">LTC2944</span> gauge, matrix, presence, audio</h1>
+  <p class="sub">Full hardware hook-up · generated from
+  <code>docs/WIRING.md</code> · driver <code>src/mowca/battery.py</code></p>
+  <nav>
+    <a href="#diagram">Diagram</a>
+    <a href="#guide">Component guide</a>
+    <a href="#whichtof">ToF chip ID</a>
+    <a href="#pinmap">Pin map</a>
+    <a href="#topology">Topology rule</a>
+    <a href="#charger">Charger</a>
+    <a href="#pins">Pad hook-up</a>
+    <a href="#registers">Registers</a>
+    <a href="#config">Config</a>
+    <a href="#bringup">Bench bring-up</a>
+    <a href="#gapfill">Gap fill</a>
+  </nav>
+</header>
+
+<section id="diagram" style="margin-top:28px">
+  <div class="card" style="padding:22px 24px">
+    <figure>
+      <svg class="diagram" viewBox="0 0 1400 1140" role="img"
+           aria-label="Full Mowca wiring: battery, fuse, Kelvin shunt, LTC2944 module, Raspberry Pi, LED matrix, ToF presence sensor, ReSpeaker array, amplifier and two speakers">
+
+        <!-- ===================== 12 V power (red) ===================== -->
+        <g stroke="#f06a6a" stroke-width="4" fill="none">
+          <path d="M200 125 H240"/><path d="M350 125 H400"/><path d="M600 125 H1340"/>
+        </g>
+        <g stroke="#f06a6a" stroke-width="3" fill="none">
+          <path d="M860 125 V210"/><path d="M1060 125 V210"/><path d="M1260 125 V210"/>
+          <path d="M860 272 V296"/><path d="M860 344 V380"/><path d="M1260 272 V380"/>
+          <path d="M700 125 V940 H660"/>
+        </g>
+        <g fill="#dbe4ee">
+          <circle cx="860" cy="125" r="4"/><circle cx="1060" cy="125" r="4"/>
+          <circle cx="1260" cy="125" r="4"/><circle cx="700" cy="125" r="4"/>
+        </g>
+
+        <rect x="40" y="60" width="160" height="130" rx="10" fill="#1b2430" stroke="#3a4a5e" stroke-width="2"/>
+        <text x="120" y="100" fill="#dbe4ee" font-size="14" text-anchor="middle" font-weight="bold">12 V · 8 Ah</text>
+        <text x="120" y="122" fill="#8fa0b3" font-size="11" text-anchor="middle">LiFePO4 4S</text>
+        <text x="120" y="142" fill="#8fa0b3" font-size="11" text-anchor="middle">BMS 8 A</text>
+        <text x="120" y="162" fill="#8fa0b3" font-size="11" text-anchor="middle">no telemetry</text>
+        <text x="212" y="112" fill="#f06a6a" font-size="15" font-weight="bold">+</text>
+        <text x="86" y="208" fill="#c3ccd6" font-size="15" font-weight="bold">−</text>
+
+        <rect x="240" y="98" width="110" height="54" rx="6" fill="#2a1e20" stroke="#f06a6a" stroke-width="2"/>
+        <text x="295" y="118" fill="#f06a6a" font-size="12" text-anchor="middle" font-weight="bold">F1</text>
+        <text x="295" y="138" fill="#dbe4ee" font-size="10.5" text-anchor="middle">6.3 A slow</text>
+
+        <rect x="400" y="98" width="200" height="54" rx="6" fill="#202a37" stroke="#f06a6a" stroke-width="2.5"/>
+        <text x="500" y="118" fill="#dbe4ee" font-size="11.5" text-anchor="middle" font-weight="bold">Ohmite 13FPR005E</text>
+        <text x="500" y="138" fill="#8fa0b3" font-size="10" text-anchor="middle">0.005 Ω · 4-term Kelvin</text>
+
+        <circle cx="640" cy="125" r="5" fill="#5fb2ff"/>
+        <text x="652" y="96" fill="#5fb2ff" font-size="12" font-weight="bold">node A · system rail</text>
+        <text x="652" y="112" fill="#8fa0b3" font-size="10">charger + every load</text>
+        <text x="690" y="606" fill="#f06a6a" font-size="10" text-anchor="end">12 V → amp</text>
+
+        <g fill="#1b2430" stroke="#3a4a5e" stroke-width="1.5">
+          <rect x="785" y="210" width="150" height="62" rx="8"/>
+          <rect x="985" y="210" width="150" height="62" rx="8"/>
+          <rect x="1185" y="210" width="150" height="62" rx="8"/>
+        </g>
+        <g font-size="11.5" fill="#dbe4ee" text-anchor="middle">
+          <text x="860" y="236">buck #1 → 5 V</text><text x="860" y="256">Pi rail · ~2.6 A</text>
+          <text x="1060" y="236">charger in</text><text x="1060" y="256">14.6 V CC/CV</text>
+          <text x="1260" y="236">buck #2 → 5 V</text><text x="1260" y="256">matrix · 2.5 A</text>
+        </g>
+
+        <!-- ===================== USB-C breakout (5 V entry into the Pi) ===================== -->
+        <rect x="778" y="296" width="164" height="48" rx="6" fill="#1b2430" stroke="#fbbf24" stroke-width="2"/>
+        <text x="860" y="315" fill="#fbbf24" font-size="11" text-anchor="middle" font-weight="bold">USB-C breakout</text>
+        <text x="860" y="333" fill="#8fa0b3" font-size="9.5" text-anchor="middle">VBUS + GND · no PD</text>
+        <text x="952" y="318" fill="#8fa0b3" font-size="9.5">→ Pi USB-C in,</text>
+        <text x="952" y="332" fill="#8fa0b3" font-size="9.5">not GPIO 5 V</text>
+
+        <!-- ===================== Kelvin sense (blue) ===================== -->
+        <g stroke="#5fb2ff" stroke-width="1.8" fill="none">
+          <path d="M440 152 V380"/><path d="M560 152 V380"/>
+        </g>
+        <circle cx="440" cy="152" r="4" fill="#5fb2ff"/><circle cx="560" cy="152" r="4" fill="#5fb2ff"/>
+        <text x="378" y="228" fill="#5fb2ff" font-size="10" text-anchor="end">thin Kelvin leads</text>
+        <text x="378" y="244" fill="#8fa0b3" font-size="9.5" text-anchor="end">no load current</text>
+        <text x="430" y="300" fill="#5fb2ff" font-size="11.5" text-anchor="end" font-weight="bold">S−</text>
+        <text x="430" y="316" fill="#8fa0b3" font-size="9.5" text-anchor="end">Li-Ion pad</text>
+        <text x="430" y="331" fill="#8fa0b3" font-size="9.5" text-anchor="end">battery side</text>
+        <text x="572" y="300" fill="#5fb2ff" font-size="11.5" font-weight="bold">S+</text>
+        <text x="572" y="316" fill="#8fa0b3" font-size="9.5">Charger pad</text>
+        <text x="572" y="331" fill="#8fa0b3" font-size="9.5">node-A side</text>
+
+        <!-- ===================== gauge module ===================== -->
+        <rect x="380" y="380" width="300" height="200" rx="12" fill="#161c24" stroke="#4ade80" stroke-width="2"/>
+        <text x="530" y="410" fill="#4ade80" font-size="14" text-anchor="middle" font-weight="bold">CJMCU-294</text>
+        <text x="530" y="431" fill="#8fa0b3" font-size="10.5" text-anchor="middle">LTC2944 · I²C 0x64</text>
+        <path d="M404 444 H656" stroke="#2c3a4b" stroke-width="1"/>
+        <text x="530" y="468" fill="#f06a6a" font-size="11.5" text-anchor="middle" font-weight="bold">R050 REMOVED</text>
+        <text x="530" y="487" fill="#8fa0b3" font-size="10" text-anchor="middle">no pack current here</text>
+        <text x="530" y="512" fill="#8fa0b3" font-size="10" text-anchor="middle">self-powers from S+</text>
+        <text x="530" y="530" fill="#8fa0b3" font-size="10" text-anchor="middle">no VDD pin</text>
+        <text x="530" y="553" fill="#8fa0b3" font-size="10" text-anchor="middle">counts Ah while Pi is off</text>
+
+        <!-- ===================== I2C bus (purple) ===================== -->
+        <rect x="720" y="420" width="22" height="360" rx="8" fill="#241f33" stroke="#b58cff" stroke-width="2"/>
+        <g stroke="#b58cff" stroke-width="2" fill="none">
+          <path d="M680 470 H720"/><path d="M742 500 H800"/><path d="M680 730 H720"/>
+        </g>
+        <text x="731" y="408" fill="#b58cff" font-size="11" text-anchor="middle">I²C</text>
+        <text x="692" y="818" fill="#b58cff" font-size="10" text-anchor="end">bus 1 · 0x64 + 0x29</text>
+
+        <!-- ===================== Raspberry Pi ===================== -->
+        <rect x="800" y="380" width="350" height="240" rx="12" fill="#161c24" stroke="#3a4a5e" stroke-width="2"/>
+        <text x="975" y="412" fill="#dbe4ee" font-size="14" text-anchor="middle" font-weight="bold">Raspberry Pi 5</text>
+        <text x="975" y="433" fill="#8fa0b3" font-size="10.5" text-anchor="middle">edge client · i2c_arm=on</text>
+        <path d="M824 447 H1126" stroke="#2c3a4b" stroke-width="1"/>
+        <text x="975" y="474" fill="#8fa0b3" font-size="10" text-anchor="middle">BCM 2/3 → I²C (gauge + ToF)</text>
+        <text x="975" y="498" fill="#8fa0b3" font-size="10" text-anchor="middle">BCM 4/7–11/17/18/22–25/27 → HUB75</text>
+        <text x="975" y="522" fill="#8fa0b3" font-size="10" text-anchor="middle">USB → ReSpeaker · WiFi onboard</text>
+        <text x="975" y="540" fill="#8fa0b3" font-size="10" text-anchor="middle">5 V in via USB-C, ~5.15 V</text>
+        <text x="975" y="562" fill="#fbbf24" font-size="10" text-anchor="middle">usb_max_current_enable=1</text>
+        <text x="975" y="580" fill="#8fa0b3" font-size="10" text-anchor="middle">or USB caps at 600 mA total</text>
+
+        <!-- ===================== LED matrix (green = HUB75) ===================== -->
+        <path d="M1150 500 H1200" stroke="#4ade80" stroke-width="2.5" fill="none"/>
+        <text x="1175" y="490" fill="#4ade80" font-size="10" text-anchor="middle">HUB75</text>
+        <rect x="1200" y="380" width="170" height="240" rx="12" fill="#161c24" stroke="#4ade80" stroke-width="2"/>
+        <text x="1285" y="412" fill="#4ade80" font-size="13" text-anchor="middle" font-weight="bold">LED matrix</text>
+        <text x="1285" y="432" fill="#8fa0b3" font-size="10" text-anchor="middle">Waveshare</text>
+        <text x="1285" y="448" fill="#8fa0b3" font-size="10" text-anchor="middle">RGB-Matrix-P2.5</text>
+        <text x="1285" y="464" fill="#8fa0b3" font-size="10" text-anchor="middle">64×32 HUB75</text>
+        <path d="M1216 480 H1354" stroke="#2c3a4b" stroke-width="1"/>
+        <text x="1285" y="506" fill="#8fa0b3" font-size="10.5" text-anchor="middle">5 V · 2.5 A rated</text>
+        <text x="1285" y="526" fill="#8fa0b3" font-size="10" text-anchor="middle">cap brightness</text>
+        <text x="1285" y="552" fill="#fbbf24" font-size="10" text-anchor="middle">16-pin ribbon</text>
+        <text x="1285" y="570" fill="#fbbf24" font-size="10" text-anchor="middle">not included</text>
+
+        <!-- ===================== presence sensor ===================== -->
+        <rect x="380" y="660" width="300" height="140" rx="12" fill="#161c24" stroke="#b58cff" stroke-width="2"/>
+        <text x="530" y="690" fill="#b58cff" font-size="12" text-anchor="middle" font-weight="bold">VL53L1X</text>
+        <text x="530" y="710" fill="#8fa0b3" font-size="10" text-anchor="middle">ToF presence · I²C 0x29</text>
+        <path d="M404 722 H656" stroke="#2c3a4b" stroke-width="1"/>
+        <text x="530" y="748" fill="#8fa0b3" font-size="10" text-anchor="middle">4 m spec, 16-bit regs</text>
+        <text x="530" y="766" fill="#8fa0b3" font-size="10" text-anchor="middle">~2–2.5 m real, narrow cone</text>
+        <text x="530" y="788" fill="#fbbf24" font-size="10" text-anchor="middle">needs an IR window</text>
+
+        <!-- ===================== ReSpeaker (amber = audio/USB) ===================== -->
+        <path d="M940 620 V680" stroke="#fbbf24" stroke-width="2.5" fill="none"/>
+        <text x="950" y="655" fill="#fbbf24" font-size="10">USB</text>
+        <rect x="800" y="680" width="280" height="140" rx="12" fill="#161c24" stroke="#fbbf24" stroke-width="2"/>
+        <text x="940" y="712" fill="#fbbf24" font-size="11.5" text-anchor="middle" font-weight="bold">reSpeaker XVF3800</text>
+        <text x="940" y="732" fill="#8fa0b3" font-size="10" text-anchor="middle">4 mics · hardware AEC</text>
+        <path d="M824 744 H1056" stroke="#2c3a4b" stroke-width="1"/>
+        <text x="940" y="770" fill="#8fa0b3" font-size="9.5" text-anchor="middle">USB audio · 48 kHz S16 · 2 ch</text>
+        <text x="940" y="790" fill="#8fa0b3" font-size="9.5" text-anchor="middle">line-out → amp = AEC reference</text>
+        <text x="940" y="808" fill="#8fa0b3" font-size="9.5" text-anchor="middle">~0.3 A of the 600 mA cap</text>
+
+        <!-- ===================== audio out ===================== -->
+        <path d="M800 780 H760 V960 H660" stroke="#fbbf24" stroke-width="2.5" fill="none"/>
+        <text x="772" y="890" fill="#fbbf24" font-size="10">line-out</text>
+        <text x="772" y="906" fill="#8fa0b3" font-size="9.5">(AEC reference)</text>
+        <rect x="380" y="880" width="280" height="120" rx="12" fill="#161c24" stroke="#f06a6a" stroke-width="2"/>
+        <text x="520" y="912" fill="#dbe4ee" font-size="13" text-anchor="middle" font-weight="bold">HW-576 · TPA3116D2</text>
+        <text x="520" y="932" fill="#8fa0b3" font-size="10" text-anchor="middle">mono class-D (PBTL) · 12 V</text>
+        <path d="M404 944 H636" stroke="#2c3a4b" stroke-width="1"/>
+        <text x="520" y="968" fill="#fbbf24" font-size="10" text-anchor="middle">L+R summed, 10 kΩ each</text>
+        <text x="520" y="986" fill="#8fa0b3" font-size="10" text-anchor="middle">knob = primary volume</text>
+        <path d="M380 940 H340" stroke="#fbbf24" stroke-width="2.5" fill="none"/>
+        <rect x="120" y="880" width="220" height="120" rx="12" fill="#1b2430" stroke="#3a4a5e" stroke-width="2"/>
+        <text x="230" y="918" fill="#dbe4ee" font-size="12" text-anchor="middle" font-weight="bold">2× 4 Ω 10 W speakers</text>
+        <text x="230" y="940" fill="#8fa0b3" font-size="11" text-anchor="middle">in series = 8 Ω</text>
+        <text x="230" y="965" fill="#8fa0b3" font-size="10" text-anchor="middle">in the enclosure</text>
+
+        <!-- ===================== ground star ===================== -->
+        <g stroke="#c3ccd6" fill="none">
+          <path d="M110 190 V1080" stroke-width="2.4"/>
+          <path d="M400 580 V620 H360 V1080" stroke-width="2.4"/>
+          <path d="M1120 620 V1080" stroke-width="2.4"/>
+          <path d="M110 1080 H1120" stroke-width="3"/>
+        </g>
+        <g fill="#dbe4ee"><circle cx="110" cy="1080" r="4"/><circle cx="1120" cy="1080" r="4"/></g>
+        <circle cx="360" cy="1080" r="6" fill="#fbbf24"/>
+        <text x="125" y="1112" fill="#fbbf24" font-size="11.5" font-weight="bold">star ground — battery−, gauge and Pi meet at one point</text>
+      </svg>
+    </figure>
+    <div class="legend">
+      <span><i class="sw" style="border-top:4px solid #f06a6a"></i> 12 V pack current</span>
+      <span><i class="sw" style="border-top:2px solid #5fb2ff"></i> Kelvin sense leads</span>
+      <span><i class="sw" style="border-top:2px solid #b58cff"></i> I²C bus</span>
+      <span><i class="sw" style="border-top:2px solid #4ade80"></i> HUB75 ribbon</span>
+      <span><i class="sw" style="border-top:2px solid #fbbf24"></i> USB / audio</span>
+      <span><i class="sw" style="border-top:3px solid #c3ccd6"></i> ground (star)</span>
+    </div>
+  </div>
+</section>
+
+<section id="guide">
+  <h2>Component guide</h2>
+  <p class="sub">Every block in the diagram, what it does, and the thing that bites if you get it wrong.</p>
+  <div class="guide">
+
+    <div class="part">
+      <span class="tag t-power">Power</span>
+      <h3>Eco-Worthy 12 V 8 Ah LiFePO4</h3>
+      <p>≈102 Wh with a <strong>protection-only</strong> BMS: over-charge, over-discharge,
+      short and temperature cut-offs, 8 A continuous, and <strong>no telemetry at all</strong>.
+      That absence is the whole reason the rest of this diagram exists. The flat LiFePO4
+      discharge curve also means voltage cannot tell you state of charge — only coulomb
+      counting can.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-power">Power</span>
+      <h3>F1 — 6.3 A slow-blow fuse</h3>
+      <p>Sits at the battery terminal, ahead of everything. The BMS already caps at 8 A, so
+      this is single-failure discipline: it protects the <strong>harness</strong>, not the
+      pack. Slow-blow because the bucks and the amp's bulk capacitors draw a large inrush
+      spike at switch-on that a fast fuse would clear.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-sense">Metering</span>
+      <h3>Ohmite 13FPR005E shunt</h3>
+      <p>0.005 Ω, 1 %, 3 W, 100 ppm/°C, <strong>4-terminal Kelvin</strong>, in the battery+
+      lead. Two heavy leads carry pack current; two thin leads sense across the element, so
+      lead and solder-joint resistance drop out of the measurement. Worst case is
+      8 A² × 0.005 Ω = <strong>0.32 W</strong> against a 3 W rating — the headroom buys
+      thermal <em>stability</em>, not survival, because a shunt that heats up changes value
+      and corrupts the Ah count.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-sense">Metering</span>
+      <h3>CJMCU-294 LTC2944 module</h3>
+      <p>Carries the gauge, its I²C pads and — from the factory — an onboard 0.05 Ω
+      <code>R050</code> that <strong>must be desoldered</strong>. The chip integrates charge
+      in silicon into its ACR register and self-powers from S+ at ~150 µA, which is what lets
+      it keep counting while Mowca is switched off. There is <strong>no VDD pin</strong>; the
+      LTC2944 is an 8-lead part (SENSE+, 3× GND, SCL, SDA, ALCC, SENSE−).</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-sense">Metering</span>
+      <h3>S− and S+ — the Kelvin leads</h3>
+      <p><strong>S− goes to the battery side, S+ to the node-A side</strong>, which matches
+      the module's own Li-Ion / Charger silkscreen. Get this right and charging reads
+      positive, matching <code>Sample.current_a &gt; 0 == charging</code> in the driver.
+      These leads carry sense current only — never route load current through them, and never
+      let the taps share a path with it.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-power">Power</span>
+      <h3>Node A — the system rail</h3>
+      <p>The single junction downstream of the shunt where the charger <em>and every load</em>
+      connect. This is what makes the gauge see <strong>net</strong> battery current — charge
+      in minus draw out — which the whole SoC model assumes. Putting a load on the battery
+      side instead would leave the gauge measuring charger current and nothing else.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-power">Power</span>
+      <h3>Two separate 5 V bucks</h3>
+      <p>One for the Pi, one for the LED matrix, deliberately not shared. Two independent
+      reasons, and only the first is about amps:</p>
+      <p><strong>1. Total current.</strong> Pi rail worst case ~2.6 A, panel rail up to
+      2.5 A (~4 A all-white) — about 5–6.6 A combined, past any single cheap module.</p>
+      <p><strong>2. Transients, which no rating fixes.</strong> HUB75 at 1/16 scan with PWM
+      greyscale switches the whole row current at kHz rates, so the load is a square wave,
+      not a resistor. The Pi 5 wants 4.75–5.25 V and throttles or resets on sag, so a shared
+      rail couples that ripple straight into the Pi. An 8 A buck feeding both would still do
+      this. Two bucks also means two fuses, and one failure that does not take the whole box
+      down.</p>
+      <p><strong>Starting with cheap 3–4 A modules</strong> (what is on hand). The panel rail
+      is comfortable there. The Pi rail fits only because there is no USB WiFi adapter any
+      more, and it is the tight one — cheap-module ratings are optimistic, a non-synchronous
+      XL4015 "5 A" board realistically delivering ~3 A while running hot. Upgrade to a
+      synchronous 5 V/5 A module (e.g. Pololu D36V50F5) if the Pi logs undervoltage or
+      resets; check that before blaming software.</p>
+      <p>Adjust each trimpot to <strong>~5.15 V measured at the load, under load</strong> — not
+      at the buck output unloaded — and stay under 5.25 V. The Pi rail has more series
+      resistance than it looks: buck output, wire, the breakout's pads and traces, and the
+      USB-C contacts themselves, all at up to 2.6 A. Use 20AWG to the breakout (3 A down a
+      metre of 24AWG costs ~0.25 V, most of the tolerance budget) and keep the run short. The
+      Pi 5 flags undervoltage below ~4.7 V, so measure at the connector and sanity-check with
+      <code>vcgencmd get_throttled</code> under load. Put
+      <strong>470–1000 µF low-ESR bulk</strong> at each load, at the panel's VH4 header and as
+      close to the breakout as you can get, so transients are absorbed locally rather than over the
+      harness.</p>
+      <p><strong>Inrush is a real failure mode here.</strong> The Pi 5's bulk capacitance and
+      PMIC pull a large spike at switch-on, and a cheap buck in hiccup current-limit can fail
+      to start into it. The symptom is specific and easy to misread: <em>boots from a wall
+      PSU, will not boot from the buck.</em> That is the converter folding back, not a sick
+      Pi — the same reason F1 is slow-blow.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-power">Power</span>
+      <h3>USB-C breakout — how 5 V enters the Pi</h3>
+      <p>Buck #1's output goes to a <strong>USB-C breakout board</strong>'s VBUS/GND pads, and
+      the breakout into the Pi's own <strong>USB-C power port</strong>. Deliberately <em>not</em>
+      5 V injected on GPIO pins 2/4: that route backfeeds the rail past the Pi's input
+      protection, and any mistake there lands straight on the board.</p>
+      <p>What the breakout costs you is PD. With no PD source behind a plain buck the firmware
+      never sees a 5 V/5 A profile, assumes a basic supply, prints the low-power warning, and
+      caps <strong>total USB peripheral current at 600 mA</strong>. Set
+      <code>usb_max_current_enable=1</code> in <code>/boot/firmware/config.txt</code> to lift it
+      to 1.6 A. The ReSpeaker alone (~0.3 A) does fit under 600 mA, so this is no longer the
+      hard blocker it was with the USB WiFi adapter fitted — but set it anyway: inrush is not
+      in that figure, and the next device plugged in is straight through it.</p>
+      <p><strong>CC resistors are not a substitute.</strong> Type-C resistor advertisement tops
+      out at 3 A (Rp 10 kΩ to 3.3 V, or 4.7 kΩ to 5 V) and the full budget is gated on a
+      <em>negotiated</em> 5 A profile, so resistors cannot unlock it. Plain VBUS + GND boots the
+      Pi fine; CC only matters for negotiation. Prefer solder pads or a captive plug over a
+      receptacle plus a C-to-C cable — fewer contacts in a 2.6 A path — and note that many
+      cheap breakouts are <em>sink</em> boards carrying 5.1 kΩ Rd pulldowns on CC, harmless
+      here. <strong>Use every VBUS and GND pad in parallel</strong>: one 2.54 mm pad and trace
+      at 2.6 A is marginal.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-power">Audio</span>
+      <h3>HW-576 mono amplifier (TPA3116D2)</h3>
+      <p>Class-D board running straight off the 12 V rail, so it sits on node A like
+      everything else and its draw is counted. Its
+      knob is the primary volume; <code>--volume</code> is a software trim on top. The chip
+      marking (read 16 Oct) is a <strong>TPA3116D2</strong> in parallel-bridged (PBTL) mode —
+      "HW-576" is only the seller's board number. <strong>Input:</strong> the ReSpeaker's L and
+      R are summed through a <strong>10 kΩ resistor each</strong> into the single IN — never tied
+      together bare, which shorts the two DAC outputs into each other.
+      <code>cutoff_v = 11.9 V</code> is set by the LiFePO4 discharge knee, not by the
+      amplifier: the TPA3116D2 runs from 4.5 V.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-power">Audio</span>
+      <h3>Two 4 Ω 10 W speakers, in series</h3>
+      <p>amp+ → speaker 1 +, speaker 1 − → speaker 2 +, speaker 2 − → amp−: 8 Ω, both in
+      phase, ~4 W each at 12.8 V. <strong>Never in parallel</strong> — 2 Ω saturates the
+      board's output inductors and trips its overcurrent protection. Two speakers are no
+      louder than one; they widen the coverage, so point them in different directions. If
+      either fails open, both go silent — the series trade-off.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-audio">Audio</span>
+      <h3>reSpeaker XVF3800 4-Mic Array</h3>
+      <p>Four mics with <strong>hardware acoustic echo cancellation</strong>, on USB. The
+      critical detail is the return path: TTS plays out through the array's own
+      <strong>audio out</strong> into the amp, which is what gives its AEC a reference signal
+      and is the only reason barge-in works with the mic sitting next to the speaker. It
+      offers one format only — <strong>48 kHz S16_LE stereo</strong> with firmware
+      <code>v2.1.1_48k2ch</code> (the stock 2.0.6 played 16 kHz only,
+      nothing above 8 kHz; tested click-free on this unit, <code>bench/xvf3800/</code>) —
+      hence the ALSA <code>plug</code> layers in <code>~/.asoundrc</code>, which convert
+      whichever rate the firmware offers. Its ~0.3 A USB draw (the older v3.0 board's figure — re-measure) is the only thing on the Pi's 600 mA cap
+      now that the USB WiFi adapter is gone — it fits, but see the buck card on setting
+      <code>usb_max_current_enable=1</code> regardless.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-logic">Display</span>
+      <h3>Waveshare RGB-Matrix-P2.5-64×32</h3>
+      <p>HUB75 status display on its <strong>own</strong> 5 V buck — not shared with the Pi
+      (see the two-buck card above for both reasons). Driven by
+      <code>rpi-rgb-led-matrix</code>, which now supports the Pi 5's RP1 through a RIO or PIO
+      backend. Cap brightness in software: Waveshare rate the panel at 5 V / 2.5 A (≤12 W), while
+      realistic status patterns land at 0.3–1 A. The 16-pin ribbon is <strong>not included</strong> with the
+      panel, and the Pi's 3.3 V logic into a 5 V panel may need a 74AHCT245 buffer if it
+      glitches. No buffer needed, no flicker; its colour
+      lines are R, B, G (set in software).</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-logic">Presence</span>
+      <h3>VL53L1X ToF</h3>
+      <p>Walk-up presence on the same I²C bus at <strong>0x29</strong>, clash-free against
+      the gauge's 0x64. <strong>Confirmed VL53L1X</strong> (caliper: 1.56 mm package, vs
+      1.0 mm for the L0X), so 16-bit register addressing and the 4 m specification rather
+      than the L0X's 1.2 m. Treat 4 m as the dark-room, high-reflectance figure: against
+      clothing in a lit room expect more like 2–2.5 m through a narrow cone, which makes
+      a 1–3 m range plausible but still worth benching. It needs a genuinely
+      IR-transparent window — ordinary acrylic scatters enough to wreck the ranging.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-power">Power</span>
+      <h3>Charger — 14.6 V LiFePO4 CC/CV</h3>
+      <p>Not a lead-acid charger, and the voltage is not cosmetic. Its constant-voltage taper
+      is the event that fires the SoC <strong>top anchor</strong>, and
+      <code>full_v = 14.2</code> is the threshold that opens the window — so a 14.2 V charger
+      sits exactly on the line and any harness IR drop would stop the anchor ever firing.
+      14.6 V leaves 400 mV of margin.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-logic">Logic</span>
+      <h3>SDA / SCL — I²C to BCM 2/3</h3>
+      <p>Fixed address <strong>0x64</strong>, no straps. The ToF presence sensor
+      is 0x29, so the bus stays clash-free. Add <strong>no pull-up resistors</strong>:
+      the module has its own and the Pi already fits 1.8 kΩ on BCM 2/3. Be aware 0x64 is
+      shared across the LTC2941/2942/2943/2944, so <code>i2cdetect</code> finding it does not
+      prove which chip you received.</p>
+      <p><strong>A stuck bus frees itself</strong> (<code>mowca/i2cbus.py</code>).
+      A chip cut off mid-transfer can hold SDA low for good (13 Nov: gauge and ToF both
+      <code>[Errno 5]</code>; the LTC2944 runs from the battery, so a reboot does not reset
+      it). When the gauge or the ToF will not open and SDA reads low, Mowca and the battery
+      daemon clock SCL up to nine times through <code>pinctrl</code>, send a STOP and hand
+      the pins back to I²C. A bus with SDA high is never touched.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-logic">Logic</span>
+      <h3>VCC — pull-up reference, not a supply</h3>
+      <p>The easiest pad on the board to get wrong. It does <em>not</em> power the gauge —
+      that comes from S+. It is the common pull-up rail for SDA, SCL and ALC, so it goes to
+      the Pi's <strong>3.3 V</strong>. Tie it to 5 V and you put 5 V logic levels onto the
+      Pi's GPIO.</p>
+    </div>
+
+    <div class="part">
+      <span class="tag t-gnd">Ground</span>
+      <h3>Star ground</h3>
+      <p>Battery−, module GND and Pi GND meet at <strong>one physical point</strong> rather
+      than daisy-chaining. With a 5 mΩ shunt, a few milliohms of shared return path is a
+      measurable error and a noise route into the I²C bus. Do not return load current through
+      the module's ground pad.</p>
+    </div>
+
+  </div>
+</section>
+
+<section id="pinmap" class="prose">
+  <h2>Pin-by-pin hook-up</h2>
+  <p>Pi-side numbers are given as both <strong>BCM</strong> (what the software calls them)
+  and <strong>physical header pin</strong> (what you count with your finger). The HUB75
+  mapping is hzeller's <code>regular</code> layout, taken from the library's own
+  <code>wiring.md</code> — it is what <code>rpi-rgb-led-matrix</code> drives by default with
+  no adapter board.</p>
+
+  <h3 style="margin-top:22px">CJMCU-294 · LTC2944 gauge</h3>
+  <div class="tablewrap">
+  <table>
+    <tr><th>Module pad</th><th>Goes to</th><th>Pi BCM</th><th>Pi pin</th><th>Notes</th></tr>
+    <tr><td><code>S+</code> (Charger side)</td><td>shunt sense lead, node-A end</td><td>—</td><td>—</td><td>Also the chip's supply tap</td></tr>
+    <tr><td><code>S−</code> (Li-Ion side)</td><td>shunt sense lead, battery end</td><td>—</td><td>—</td><td>Thin wire, no load current</td></tr>
+    <tr><td><code>GND</code></td><td>star ground</td><td>—</td><td>6, 9, 14, 20, 25, 30, 34, 39</td><td>Any ground pin; star with battery−</td></tr>
+    <tr><td><code>SDA</code></td><td>Pi I²C data</td><td>BCM 2</td><td><strong>3</strong></td><td>Shared with the ToF</td></tr>
+    <tr><td><code>SCL</code></td><td>Pi I²C clock</td><td>BCM 3</td><td><strong>5</strong></td><td>Shared with the ToF</td></tr>
+    <tr><td><code>VCC</code></td><td>Pi 3.3 V</td><td>3V3</td><td><strong>1</strong></td><td>Pull-up reference, <strong>not</strong> a supply. 3.3 V, never 5 V</td></tr>
+    <tr><td><code>ALC</code></td><td>nothing</td><td>—</td><td>—</td><td>Open-drain alert; the driver polls STATUS</td></tr>
+  </table>
+  </div>
+
+  <h3 style="margin-top:26px">VL53L1X · ToF presence</h3>
+  <div class="tablewrap">
+  <table>
+    <tr><th>Board pin</th><th>Goes to</th><th>Pi BCM</th><th>Pi pin</th><th>Notes</th></tr>
+    <tr><td><code>VIN</code></td><td>Pi 3.3 V</td><td>3V3</td><td><strong>17</strong></td><td>Onboard 2.8 V regulator and level shifting; 3–5 V tolerant, use 3.3 V</td></tr>
+    <tr><td><code>GND</code></td><td>ground</td><td>—</td><td><strong>20</strong></td><td>Or any ground pin</td></tr>
+    <tr><td><code>SDA</code></td><td>Pi I²C data</td><td>BCM 2</td><td><strong>3</strong></td><td>Same two wires as the gauge — 0x29 vs 0x64</td></tr>
+    <tr><td><code>SCL</code></td><td>Pi I²C clock</td><td>BCM 3</td><td><strong>5</strong></td><td>Same two wires as the gauge</td></tr>
+    <tr><td><code>XSHUT</code></td><td>Pi GPIO (wired)</td><td>BCM 5</td><td>29</td><td>Active-low shutdown; Mowca resets the sensor with it at every start (<code>xshut_gpio = 5</code>). Also the way to re-address a <em>second</em> ToF, since both boot at 0x29</td></tr>
+    <tr><td><code>GPIO1</code></td><td>optional</td><td>BCM 6</td><td>31</td><td>Interrupt output — lets you wait on a reading instead of polling</td></tr>
+  </table>
+  </div>
+  <p><strong>Check the silkscreen, don't count positions.</strong> Pin <em>order</em> on these
+  6-pin breakouts varies between manufacturers even when the pin <em>set</em> is identical.</p>
+  <p><strong>Bring-up.</strong> Enable I²C
+  (<code>sudo raspi-config nonint do_i2c 0</code>, reboot), then <code>python -m mowca.presence
+  check</code>: identity <code>0xea/0xcc</code>, XSHUT off/on, 20 readings, GPIO1 pulses — the
+  same checks as the hardware test in <code>tests/test_presence.py</code>.
+  <code>python -m mowca.presence watch</code> shows the live distance, the learned background
+  and presence state, for aiming the sensor and choosing <code>distance_m</code>.</p>
+  <ul>
+    <li><strong>XSHUT (BCM 5)</strong> resets the sensor at start. Releasing it means switching
+    the pin back to an <em>input</em> (the board's pull-up wakes the sensor): lgpio's
+    <code>gpio_free()</code> leaves the line driving low, and the sensor stays asleep.</li>
+    <li><strong>GPIO1 (BCM 6)</strong> is wired and pulses once per reading, but the driver
+    (Pimoroni <code>vl53l1x</code>) polls data-ready over I²C and does not use it.</li>
+    <li><strong>The driver's waits have no timeout</strong> and call back into Python for every
+    I²C transfer, so Mowca reads it from a daemon thread: a Ctrl-C on the main thread would
+    otherwise wedge it, and a dead sensor would block exit. A stalled read makes Mowca fail
+    open (listen without presence) — and try again: after 30 s, then less
+    often (up to every 10 min), it pulls XSHUT low to reset the sensor and opens a fresh
+    driver, freeing the bus first if SDA is stuck. The log says
+    <em>“presence: sensor back after …”</em> when it reads again.</li>
+  </ul>
+  <div class="card callout">
+    <span class="why">The IR cover window.</span>
+    A separate dark window that ships with some boards is the enclosure aperture, not a lens.
+    Bench without it; in the finished box fit it flush and parallel to the sensor (gasket
+    between emitter and receiver if there is one) and leave it on. Any window reflects some
+    emitter light back (“crosstalk”), read as a near target, and costs roughly 10–20 % of range.
+    The <code>vl53l1x</code> driver exposes no crosstalk/offset calibration, so there is none
+    to run: check with <code>watch</code> that the empty room reads as the room, not as
+    something a few centimetres away, and re-check whenever the window is moved. A thin film
+    stuck on the sensor itself is shipping protection — peel it off.
+  </div>
+  <div class="card callout">
+    <span class="why">Three sets of I²C pull-ups, and that is fine.</span>
+    The Pi fits 1.8 kΩ on BCM 2/3, and the gauge and ToF boards each carry their own ~10 kΩ.
+    In parallel that is ≈1.3 kΩ, drawing ~2.5 mA at 3.3 V — inside I²C's 3 mA sink budget, so
+    leave them all in place and add nothing. It is only a problem if you keep stacking boards.
+  </div>
+
+  <h3 style="margin-top:26px">Waveshare RGB-Matrix-P2.5-64×32 · HUB75</h3>
+  <div class="tablewrap">
+  <table>
+    <tr><th>Signal</th><th>HUB75 pin</th><th>Pi BCM</th><th>Pi pin</th><th>Notes</th></tr>
+    <tr><td><code>R1</code></td><td>1</td><td>BCM 11</td><td><strong>23</strong></td><td>Upper-half red</td></tr>
+    <tr><td><code>G1</code></td><td>2</td><td>BCM 27</td><td><strong>13</strong></td><td></td></tr>
+    <tr><td><code>B1</code></td><td>3</td><td>BCM 7</td><td><strong>26</strong></td><td></td></tr>
+    <tr><td><code>GND</code></td><td>4</td><td>—</td><td>6, 9, 14…</td><td>Run several grounds, not one</td></tr>
+    <tr><td><code>R2</code></td><td>5</td><td>BCM 8</td><td><strong>24</strong></td><td>Lower-half red</td></tr>
+    <tr><td><code>G2</code></td><td>6</td><td>BCM 9</td><td><strong>21</strong></td><td></td></tr>
+    <tr><td><code>B2</code></td><td>7</td><td>BCM 10</td><td><strong>19</strong></td><td></td></tr>
+    <tr><td><code>GND</code> / <code>E</code></td><td>8</td><td>(BCM 15)</td><td>(10)</td><td><strong>Unused here</strong> — this panel is 1/16 scan, so A–D address all 32 rows and E is not needed</td></tr>
+    <tr><td><code>A</code></td><td>9</td><td>BCM 22</td><td><strong>15</strong></td><td>Row address</td></tr>
+    <tr><td><code>B</code></td><td>10</td><td>BCM 23</td><td><strong>16</strong></td><td></td></tr>
+    <tr><td><code>C</code></td><td>11</td><td>BCM 24</td><td><strong>18</strong></td><td></td></tr>
+    <tr><td><code>D</code></td><td>12</td><td>BCM 25</td><td><strong>22</strong></td><td></td></tr>
+    <tr><td><code>CLK</code></td><td>13</td><td>BCM 17</td><td><strong>11</strong></td><td></td></tr>
+    <tr><td><code>LAT</code> / <code>STB</code></td><td>14</td><td>BCM 4</td><td><strong>7</strong></td><td></td></tr>
+    <tr><td><code>OE</code></td><td>15</td><td>BCM 18</td><td><strong>12</strong></td><td>Active low</td></tr>
+    <tr><td><code>GND</code></td><td>16</td><td>—</td><td>6, 9, 14…</td><td></td></tr>
+  </table>
+  </div>
+  <ul class="notes">
+    <li><strong>The panel's 5 V does not come from the Pi.</strong> It takes its own VH4 power
+    header straight from the matrix buck — Waveshare rate it at 5 V / 2.5 A, ≤12 W. Only the
+    16 signal lines and ground go to the Pi.</li>
+    <li><strong>Pi-side pin numbers are canonical, HUB75-side are the standard layout.</strong>
+    The Pi column comes from hzeller's own table; the HUB75 pin numbers are the usual 2×8 IDC
+    convention. Panels label their connector — check the silkscreen before crimping, because
+    a swapped pair gives you wrong colours or a dead half.</li>
+    <li>3.3 V logic into a 5 V panel usually works on a short ribbon. If it glitches, a
+    74AHCT245 buffer or hzeller's active-3 adapter is the fix.</li>
+  </ul>
+  <p><strong>First light:</strong> the driver is hzeller's
+  <code>rpi-rgb-led-matrix</code> (Pi 5 support via the RP1: RIO by default, PIO with
+  <code>rp1_pio</code>), built from <code>~/code/vendor/rpi-rgb-led-matrix</code> into the venv
+  with <code>pip install .</code>. The pins above are its <code>regular</code> mapping. All 13
+  are free on this Pi (<code>pinctrl</code> shows no function; SPI0 is off), and
+  <code>snd_bcm2835</code> is not loaded, which the library would refuse. Test patterns, each
+  checking one part of the wiring:
+  <code>python bench/matrix/matrixtest.py [corners|halves|bars|rows|text|battery]</code> —
+  all right, no flicker, without root.</p>
+  <p><strong>Colour order: this panel's colour lines are R, B, G</strong>, not R, G, B (violet
+  showed as yellow, blue as green). The ribbon is right: the order is set in software,
+  <code>[display] rgb_order = "RBG"</code> (docs/DISPLAY.md), so nothing is re-crimped.</p>
+
+  <h3 style="margin-top:26px">What is left on the header</h3>
+  <p>After the gauge, the ToF and the matrix, these BCM pins are still free:
+  <strong>12, 13, 14, 15, 16, 19, 20, 21, 26</strong> (physical 32, 33, 8, 10, 36, 35, 38, 40, 37).
+  BCM 0/1 on physical 27/28 are the HAT ID EEPROM — leave them alone.</p>
+  <p>That includes <strong>BCM 14/15, the UART on physical pins 8 and 10</strong>, because this
+  panel's 1/16 scan leaves the HUB75 <code>E</code> line unused. So the HLK-LD2410C mmWave has
+  its serial port if it is added — worth confirming the library is not reserving BCM 15
+  anyway before you commit that pin.</p>
+</section>
+
+<div class="card danger">
+  <span class="why">Desolder R050 before wiring anything.</span>
+  It is ten times the design value. Full scale is 64 mV / R, so 0.05 Ω clips the current
+  reading at <strong>±1.28 A</strong> against a system that peaks near 4 A, and it shrinks the
+  ACR span to ±2.79 Ah — less than the pack holds. Leaving it fitted while adding the external
+  shunt is worse: the two sit in parallel and give you a third resistance nobody calculated.
+  With R050 gone the module's pads become pure sense taps, so the board carries only the chip's
+  ~150 µA and none of the pack current — which its vias and 2.54 mm headers were never laid
+  out for.
+</div>
+
+<section id="whichtof" class="prose">
+  <h2>Which ToF chip is on the board — settled</h2>
+  <p><strong>It is a VL53L1X</strong>, confirmed by caliper: the package measures
+  1.56&nbsp;mm tall against the VL53L0X's 1.0&nbsp;mm. So: 16-bit register addressing, and
+  the 4&nbsp;m specification rather than the L0X's 1.2&nbsp;m.</p>
+  <p>The silkscreen reads <code>VL53L0/1X</code> because ST made the VL53L1X
+  <strong>pin-to-pin compatible</strong> with the VL53L0X — same LGA-12 pinout, same 0x29
+  address, same 2.8&nbsp;V supply — so one PCB design gets populated with either die. It is
+  a board part number, not a chip part number. Keep the electrical check below for any
+  replacement board: per ST the L0X uses 8-bit register addresses with a page register
+  while the L1X (and the L3/L4 family) use 16-bit, so whichever mode answers is the
+  chip:</p>
+  <pre><code>i2cget -y 1 0x29 0xC0                  # 8-bit: a VL53L0X answers (expect ~0xEE)
+i2ctransfer -y 1 w2@0x29 0x01 0x0F r1  # 16-bit: a VL53L1X answers (expect ~0xEA)</code></pre>
+  <p>The model-ID values are a cross-check; the addressing mode that responds at all is the
+  reliable signal. Mowca supports the VL53L1X only: <code>mowca/presence.py</code> checks
+  model ID <code>0xEA</code> / module type <code>0xCC</code> at start and refuses anything else.</p>
+</section>
+
+<section id="topology" class="prose">
+  <h2>Topology — one rule drives everything</h2>
+  <p><code>current_a &gt; 0</code> means <strong>charging (into the battery)</strong>.
+  On the LTC2944, current flowing <strong>SENSE+ → SENSE−</strong> counts as positive
+  charge into whatever hangs off SENSE−. So: <strong>SENSE+ = system side</strong> of the
+  shunt (charger + all loads), <strong>SENSE− = battery terminal</strong>. The module's
+  Li-Ion / Charger silkscreen already matches this, so no inversion is needed.</p>
+  <div class="card callout">
+    <span class="why">"Charger" does not mean charger only.</span>
+    Every load hangs off node A as well — both bucks and the amp. Anything wired to the
+    Li-Ion side would leave the gauge measuring charger current instead of <em>net</em>
+    battery current, and the whole SoC model assumes net.
+  </div>
+  <p>Why the LTC2944 rather than the INA219 this supersedes: the INA219 reports V and I only,
+  so <em>we</em> had to integrate, which is impossible while the Pi is off. The LTC2944
+  integrates charge into a silicon <strong>ACR register</strong> (0.85 mAh/LSB at prescaler
+  1024) and keeps running from battery current alone, so blind windows get
+  <strong>refilled from hardware</strong> instead of being flagged stale.</p>
+</section>
+
+<section id="charger" class="prose">
+  <h2>Charger</h2>
+  <p>A <strong>4S LiFePO4 CC/CV charger at 14.6 V</strong>. Not interchangeable with a
+  lead-acid charger, and the voltage matters to the software: <code>full_v = 14.2</code>
+  is the bus threshold that opens a top-anchor window, so a 14.2 V charger sits
+  <em>exactly</em> on the line and any harness IR drop stops the anchor from ever firing.
+  14.6 V leaves 400 mV of margin.</p>
+  <p><strong>The charger in use terminates</strong> : it tapers to
+  0.0–0.46 A at ~14.38 V and switches off, which the top anchor's "tapered, then stopped" rule
+  catches. Left connected, it starts again about once an hour after the pack has drifted
+  ~0.5 % down, and each restart is another top anchor — harmless.</p>
+</section>
+
+<section id="pins" class="prose">
+  <h2>Module pad hook-up</h2>
+  <p>The LTC2944 has no VDD pin — it self-powers from SENSE+ (3.6–60 V operating range).
+  The module's <code>VCC</code> pad is <strong>not</strong> a supply; it is the common
+  pull-up rail for the three open-drain signals.</p>
+  <div class="tablewrap">
+  <table>
+    <tr><th>Pad</th><th>Connect to</th><th>Notes</th></tr>
+    <tr><td><code>S+</code> (Charger side)</td><td>shunt sense lead, node-A end</td>
+        <td>Also the chip's supply tap</td></tr>
+    <tr><td><code>S−</code> (Li-Ion side)</td><td>shunt sense lead, battery end</td>
+        <td>Thin wire; never carries load current</td></tr>
+    <tr><td><code>GND</code> (power side)</td><td>system GND</td>
+        <td>Star point with battery− and Pi GND</td></tr>
+    <tr><td><code>SDA</code></td><td>Pi GPIO2 (BCM2)</td><td>No added pull-up</td></tr>
+    <tr><td><code>SCL</code></td><td>Pi GPIO3 (BCM3)</td><td>No added pull-up</td></tr>
+    <tr><td><code>VCC</code></td><td>Pi <strong>3.3 V</strong></td>
+        <td>Pull-up reference for SDA/SCL/ALC — <strong>not 5 V</strong></td></tr>
+    <tr><td><code>ALC</code></td><td>unconnected</td>
+        <td>Open-drain SMBus alert; the driver polls STATUS instead</td></tr>
+  </table>
+  </div>
+  <ul class="notes">
+    <li><strong>No discrete pull-up resistors.</strong> The module carries its own,
+    referenced to <code>VCC</code>, and the Pi already has 1.8 kΩ pull-ups on BCM 2/3.
+    Adding 10 kΩ on top is redundant; a third set on the ToF breakout
+    starts to over-load the bus.</li>
+    <li>ALCC auto-charge cutoff is not used — reserved for a future smart-charge stage;
+    nothing in software depends on it.</li>
+  </ul>
+</section>
+
+<section id="registers" class="prose">
+  <h2>Register map (as used by the driver)</h2>
+  <div class="tablewrap">
+  <table>
+    <tr><th>Addr</th><th>Register</th><th>Use</th></tr>
+    <tr><td><code>0x00</code></td><td>STATUS</td>
+        <td>Read clears latches; trust-break mask <code>0x21</code> = UVLO or ACR overflow → gap fill refused for that window</td></tr>
+    <tr><td><code>0x01</code></td><td>CONTROL</td>
+        <td>Written <code>0xEC</code>: ADC continuous (B[7:6]=11), prescaler M = 1024 (B[5:3]=101), ALCC left in its power-on alert mode (B[2:1]=10)</td></tr>
+    <tr><td><code>0x02/03</code></td><td>ACR</td>
+        <td>16-bit accumulated charge; read hi/lo/hi and retried if the high byte ticks mid-read</td></tr>
+    <tr><td><code>0x08/09</code></td><td>Voltage</td>
+        <td><code>V = 70.8 × raw / 65535</code>, measured at SENSE+ — the system rail, not the pack terminal (they differ by the shunt drop, ≤ 40 mV)</td></tr>
+    <tr><td><code>0x0E/0F</code></td><td>Current</td>
+        <td><code>I = (0.064 / R<sub>shunt</sub>) × (raw − 32767) / 32767</code> (excess-32767)</td></tr>
+  </table>
+  </div>
+  <p>Charge LSB: <code>qLSB = 0.340 mAh × (0.050 Ω / R<sub>shunt</sub>) × (M / 4096)</code>
+  → <strong>0.85 mAh/LSB</strong> at 0.005 Ω and M = 1024; wrap range ±27 Ah.</p>
+
+  <div class="card callout">
+    <span class="why">Ignore the seller's spec sheet.</span>
+    Vendor listings for this module quote "±50 mV sense range, 14-bit ADC" — those are the
+    <em>LTC2943's</em> numbers. The LTC2944 is ±64 mV, and the driver's <code>0.064</code>
+    constant is correct; ADI's own worked example (<code>0xA840</code> at 50 mΩ →
+    402.5 mA) confirms it. Do not "fix" the constant to match the listing.
+  </div>
+</section>
+
+<section id="config" class="prose">
+  <h2>Config — <code>[battery]</code> section</h2>
+  <pre><code>backend       = "ltc2944"   # or "auto": the simulator only where there is no I²C bus
+i2c_address   = 0x64        # LTC2944 fixed address, no straps
+shunt_ohms    = 0.005       # must match the fitted part
+prescaler_m   = 1024        # ACR prescaler → 0.85 mAh/LSB, ±27 Ah range
+sense_scale   = 1.0         # trim after bench calibration
+acr_gap_fill  = true        # refill blind gaps from the hardware integrator
+acr_gap_max_s = 172800.0    # cap: gap longer than 48 h → no fill, stay stale
+current_offset_a = 0.055    # the samples read ~55 mA low (checked with a multimeter)
+acr_offset_a  = 0.030       # the chip count's offset, per hour while current flows
+integrator    = "chip"      # the SoC counts the LTC2944's own register</code></pre>
+  <p><code>auto</code> falls back to the simulator only on a machine with no
+  <code>/dev/i2c-N</code> (a dev box). Where the bus exists, a gauge that does not answer
+  is an error, never an invented percentage. Full defaults in
+  <code>mowca/battery.py::DEFAULTS</code>.</p>
+</section>
+
+<section id="bringup" class="prose">
+  <h2>Bench bring-up</h2>
+  <p><strong>What a working build reads:</strong> both chips answer (<code>0x29</code>,
+  <code>0x64</code>); the gauge reads ~13.0 V at −0.45 A on battery and <strong>+3.8 A</strong>
+  with the charger on (sign correct); the daemon runs as the <code>mowca-battery</code> user
+  service. The current reading's offset can be found from data: between hourly top-ups on
+  the charger the true net charge is ~0, so the average over many such intervals is the
+  offset (on the example build, 48 mA). A multimeter check (docs/BATTERY_ACCURACY.md) then
+  sets <code>sense_scale</code> (1.0), <code>current_offset_a</code> (0.055) and
+  <code>acr_offset_a</code> (0.030), with the SoC counting the chip's own register
+  (<code>integrator = "chip"</code>). <strong>The shutdown at empty</strong> runs
+  <code>poweroff_cmd</code> (a sudoers rule for <code>systemctl poweroff</code>); on 3 Oct,
+  without it, the pack fell to ~9.0 V. Still worth adding: a low-voltage disconnect on the
+  12 V side — the amp and bucks drain on after the Pi.</p>
+  <ol class="steps">
+    <li><strong>Set both 5 V rails before anything is plugged into them.</strong> Power each
+        buck from the 12 V rail with <em>no</em> load, set the trimpot to ~5.1 V, then load
+        it (a power resistor, or the panel for buck #2) and re-trim to <strong>~5.15 V at
+        the load</strong>. Only then connect the USB-C breakout to the Pi. A buck arriving
+        from the factory at 12 V out will kill the Pi on first contact.</li>
+    <li><strong>R050 removed?</strong> Check first — everything below is meaningless
+        otherwise. With the fuse out, continuity-check S− to the battery-side shunt lead
+        and S+ to the node-A lead.</li>
+    <li>Insert fuse, <code>i2cdetect -y 1</code> (package <code>i2c-tools</code>) → expecting
+        <code>0x64</code> (gauge) and <code>0x29</code> (VL53L1X presence sensor), nothing else.</li>
+    <li><code>python -m mowca.battery selftest</code>, then
+        <code>python -m mowca.battery status</code>. Cross-check voltage against the
+        multimeter — a reading near 38 V for a 12.8 V pack means the board is an
+        LTC2943, not a 2944.</li>
+    <li><strong>Sign check:</strong> clip the charger on → <code>current_a</code> must read
+        <strong>positive</strong> and SoC must trend upward. Negative ⇒ the sense leads
+        are swapped.</li>
+    <li><strong>Calibrate <code>sense_scale</code> once:</strong> log Ah over a known
+        discharge, or compare against a DC bench supply's Ah counter at 1–2 A for
+        ~30 min; set <code>sense_scale = measured_ah / reported_ah</code>. Checked with a
+        multimeter on the example build: right within 1 %, stays 1.0.</li>
+    <li><strong>Gap-fill check:</strong> stop the daemon, charge for 30–60 min, restart,
+        confirm the <code>acr-gap</code> event. The outage must exceed
+        <code>sample_gap_warn_s</code> (120 s by default) or it is not a gap at all and
+        nothing will be filled. Refusals print the reason (latch, too old, disabled).</li>
+    <li>Watch the next full charge for the top anchor (CC-CV taper) and let learned
+        capacity settle; no charge-efficiency credit across top-off.</li>
+  </ol>
+</section>
+
+<section id="gapfill" class="prose">
+  <h2>How gap fill works</h2>
+  <p>The SoC engine doctrine is unchanged: while the Pi is blind, the window is
+  <strong>never integrated by us</strong>. The LTC2944 is the one exception the doctrine
+  allows, because the <strong>chip itself</strong> kept integrating in silicon.</p>
+  <p>Every tick the daemon snapshots <code>(acr_raw, ts)</code>. If the age of the prior
+  snapshot exceeds <code>sample_gap_warn_s</code> and the STATUS latch is clean, the Ah
+  difference across the gap (±32k LSB, wrap-safe) is applied to SoC with the
+  <code>charge_eff</code> discount on the way in, the <code>unverified_gap</code> flag
+  clears, and an <code>acr-gap</code> event is logged. There is no double-counting to
+  subtract: <code>update()</code> sets <code>dt = 0</code> across a gap, so the engine
+  never integrates the window itself. Gaps older than <code>acr_gap_max_s</code>, or with
+  a latched UVLO / ACR overflow, stay unverified and wait for the next anchor — honesty
+  preserved for the cases where the chip <em>did</em> lose sight of the battery.</p>
+  <p>The chip's offset (<code>acr_offset_a</code>) is added only while current flowed: over
+  a gap longer than 10 minutes in which the chip counted less than the offset would add,
+  the Pi was off and drew nothing, and the offset is left out (adding it there once made
+  eight power-offs add 4.2 Ah that never existed). A
+  jump of the wall clock — the Pi has no RTC, so NTP steps it forward after a cold boot —
+  is not a gap: the daemon measures time between its own samples on the monotonic clock.</p>
+</section>
+
+<footer>
+  Mowca · wiring · canonical text version:
+  <code>docs/WIRING.md</code> — regenerate this page whenever the hook-up changes.
+</footer>
+</div>
+</body>
+</html>

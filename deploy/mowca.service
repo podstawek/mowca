@@ -1,0 +1,28 @@
+# Mowca's voice loop as a systemd USER service, so it runs as your user and, with linger on,
+# starts at power-on without a login. Expects the repo at ~/mowca (%h/mowca) with its venv. Install: docs/CLIENT.md. Only one Mowca can hold the
+# microphones, the screen and the sensor: `systemctl --user stop mowca` before running one
+# by hand. Its log: ~/.mowca/logs/voice.log, or journalctl --user -u mowca -f.
+#
+# This runs with no flags: what you would type goes in config.toml. The voice's volume comes
+# from ~/.mowca/voice.json once it has been set by voice.
+[Unit]
+Description=Mowca voice loop
+After=mowca-battery.service
+# keep trying however long a backend or the reSpeaker takes: no giving up after 5 restarts
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/mowca
+# a user service cannot order itself after network-online.target or the USB sound card
+ExecStartPre=%h/mowca/deploy/mowca-wait.sh
+ExecStart=%h/mowca/venv/bin/python -m mowca
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=10
+# Mowca closes itself on SIGTERM: journal written out, screen and sensor released. A
+# stuck one must not hold up a shutdown, least of all at the battery's empty end.
+KillMode=mixed
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

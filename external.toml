@@ -1,0 +1,362 @@
+# External sources — the ALLOW-LIST of everything Mowca may fetch from outside
+# the house network (src/mowca/external.py).
+# Nothing else leaves the LAN. Review every change here like code.
+#
+# [sources.<id>]           one curated source
+#   title, purpose       what it is and why Mowca uses it
+#   attribution, licence how Mowca credits it when speaking ("according to …")
+#   hosts                the ONLY hosts its requests may go to (https only)
+#   timeout_s            a request slower than this fails (Mowca says so)
+#   refresh_s            background refresh period (0 = on demand only)
+#   enabled              false = never contacted
+# [sources.<id>.endpoints] name = URL template. {placeholders} are filled only
+#   with values Mowca itself produced and validated (a date, an article title it
+#   parsed) — URL-encoded; the LLM never supplies a URL or a host.
+#
+# The master switch is [external] enabled in config.toml (off = no source is
+# contacted). Every request is logged: `external: <id>.<endpoint> 200 in N ms`.
+
+[sources.wikipedia]
+title = "English Wikipedia"
+about = "world headlines from Wikipedia's current events, and the article behind one"   # said when asked "what are your sources?" (introspect.py)
+purpose = "Current events headlines (Portal:Current events, Main Page 'In the news') and the lead of the article behind a headline"
+attribution = "Wikipedia"
+licence = "CC BY-SA 4.0"
+hosts = ["en.wikipedia.org", "pl.wikipedia.org"]
+timeout_s = 5.0
+refresh_s = 1800.0
+enabled = true
+
+[sources.wikipedia.endpoints]
+# one day of the Current events portal, as wikitext ({day}: 2026_September_30, UTC)
+current_events = "https://en.wikipedia.org/w/api.php?action=parse&format=json&formatversion=2&prop=wikitext&page=Portal:Current_events/{day}"
+# the Main Page "In the news" box (the most significant stories), as wikitext
+in_the_news = "https://en.wikipedia.org/w/api.php?action=parse&format=json&formatversion=2&prop=wikitext&page=Template:In_the_news"
+# the lead section of one article, as plain text ({title}: an article title from a headline)
+article_lead = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=extracts&exintro=1&explaintext=1&redirects=1&titles={title}"
+# the encyclopedia (mowca/encyclopedia.py), when the house's own copy ([sources.kiwix]) is
+# down or has no such article: the article search (it corrects spellings: "synesthesis"
+# finds Synesthesia; {q}: the topic the person named), then the whole article as plain
+# text with "== Heading ==" lines before its sections (the lead and the first BODY_CHARS
+# of the sections are kept)
+article = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=extracts&explaintext=1&redirects=1&titles={title}"
+search = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&list=search&srsearch={q}&srlimit=5&srprop=snippet"
+search_pl = "https://pl.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&list=search&srsearch={q}&srlimit=5&srprop=snippet"
+article_pl = "https://pl.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=extracts&explaintext=1&redirects=1&titles={title}"
+
+[sources.kiwix]
+title = "the house's own copy of Wikipedia"
+about = "the house's own copy of Wikipedia — English and Polish, downloaded monthly, read from gpubox"   # said when asked "what are your sources?" (introspect.py)
+purpose = "\"Check in Wikipedia what synesthesia is\": the article's lead from the Kiwix ZIM files a nightly job keeps on gpubox (~/archivedisk/wikipedia, wikipedia_en_all_maxi and wikipedia_pl_all_maxi; served from a copy on the NVMe, deploy/hotcache/), served over the LAN by a kiwix-serve container (deploy/kiwix/); the Spark looks there first for anything an encyclopedia covers (mowca/encyclopedia.py, mowca/web.py). Wikipedia online ([sources.wikipedia]) is the fallback"
+attribution = "Wikipedia (the house's own copy)"
+licence = "CC BY-SA 4.0 (Wikipedia's text, packaged by Kiwix)"
+hosts = ["192.168.1.10"]
+plain_http = true      # inside the house: gpubox over the LAN, http
+lan = true             # never the strip's red outside-LAN bar
+timeout_s = 4.0
+enabled = true
+
+[sources.kiwix.endpoints]
+# the books served (OPDS): the entry's own link names the book as the URLs take it, with
+# the month — /content/wikipedia_en_all_maxi_2026-08
+catalog = "http://192.168.1.10:8181/catalog/v2/entries?count=50"
+# title suggestions ({book}: a name from the catalogue; {term}: the topic as said)
+suggest = "http://192.168.1.10:8181/suggest?content={book}&term={term}&count=6"
+# the full-text search (RSS), when no title starts with the topic
+search = "http://192.168.1.10:8181/search?content={book}&pattern={pattern}&pageLength=5&format=xml"
+# one article's page ({path}: from a suggestion or a search result, "Synesthesia")
+article = "http://192.168.1.10:8181/content/{book}/{path}"
+# a random article (a redirect to its page) — a trivia question's subject (trivia.py)
+random = "http://192.168.1.10:8181/random?content={book}"
+
+[sources.corkbeo]
+title = "CorkBeo"
+about = "Cork news, commuter updates and what's on, from CorkBeo"   # said when asked "what are your sources?" (introspect.py)
+purpose = "Local Cork news, commuter updates and what's on, read as RSS feeds into Mowca's news archive (mowca/newsarchive.py); the article behind an item, for its summary and for details asked about"
+attribution = "CorkBeo"
+licence = "© Reach PLC; headlines and short summaries for personal use, always credited"
+hosts = ["www.corkbeo.ie"]
+timeout_s = 8.0
+refresh_s = 900.0      # the news feed holds only ~29 hours of items: read every 15 min
+min_interval_s = 10.0  # robots.txt: Crawl-delay 10 (background requests only)
+enabled = true
+feeds = ["news", "commuter", "culture"]
+# --- for the news archive (mowca/newsarchive.py)
+kind = "news"
+spoken = ["corkbeo", "cork beo"]   # how people name it: "what's on CorkBeo?"
+region = "ireland"     # a story's region unless path_regions says otherwise
+read_articles = true   # free to read: fresh local articles are summarised, older ones read on request
+
+[sources.corkbeo.path_regions]   # by the start of the article link's path
+"news/local-news/" = "cork"
+"culture/" = "cork"
+"sport/" = "cork"
+"whats-on/" = "cork"
+"news/world-news/" = "world"
+"news/uk-world-news/" = "world"
+"news/us-news/" = "world"
+"news/uk-news/" = "world"
+"news/showbiz/" = "world"
+
+[sources.corkbeo.endpoints]
+news = "https://www.corkbeo.ie/news/?service=rss"
+# empty; traffic stories come through the news feed (keyword Traffic)
+commuter = "https://www.corkbeo.ie/all-about/commuter?service=rss"
+culture = "https://www.corkbeo.ie/culture/?service=rss"
+# one article page ({path}: the path of a link Mowca stored from a feed, checked by
+# newsarchive.article_path — never from the LLM); its text is in JSON-LD
+article = "https://www.corkbeo.ie/{path}"
+
+[sources.irishexaminer]
+title = "Irish Examiner"
+about = "Irish and world news from the Irish Examiner"   # said when asked "what are your sources?" (introspect.py)
+purpose = "Ireland and world news, and special reports, read as Atom/RSS feeds (via FeedBurner) into Mowca's news archive"
+attribution = "the Irish Examiner"
+licence = "© Examiner Group; headlines and feed summaries for personal use, always credited"
+hosts = ["feeds.feedburner.com"]
+timeout_s = 8.0
+refresh_s = 900.0      # the Ireland feed holds only 10 items (~17 hours)
+min_interval_s = 5.0
+# off: its articles are for subscribers; replaced by RTÉ. Its items
+# stay in the archive (searchable, still credited to the Examiner).
+enabled = false
+feeds = ["ireland", "world", "specialreports"]
+kind = "news"
+spoken = ["irish examiner", "the examiner"]
+region = "ireland"
+read_articles = false  # articles are for subscribers (isAccessibleForFree: false): the feed's summary only
+paywall = true
+
+[sources.irishexaminer.feed_regions]
+world = "world"
+
+[sources.irishexaminer.feed_names]   # how people name a feed: "any special reports about …?"
+specialreports = ["special report", "special reports", "spotlight"]
+
+[sources.irishexaminer.endpoints]
+ireland = "https://feeds.feedburner.com/ieireland"        # Atom
+world = "https://feeds.feedburner.com/ieworld"            # Atom, ~4 days of items
+specialreports = "https://feeds.feedburner.com/iespecialreports"   # RSS 2.0; newest item April 2024
+
+[sources.rte]
+title = "RTÉ News"
+about = "Irish, Munster, European, world and business news from RTÉ"   # said when asked "what are your sources?" (introspect.py)
+purpose = "Ireland, Munster, world, Europe and business news from the public broadcaster, read as RSS feeds into Mowca's news archive"
+attribution = "RTÉ"
+licence = "© RTÉ; headlines and feed summaries for personal use, always credited"
+hosts = ["www.rte.ie"]
+timeout_s = 8.0
+refresh_s = 900.0      # the main feed holds ~21 hours of items
+min_interval_s = 5.0   # robots.txt: no crawl delay for general clients; 5 s anyway
+enabled = true
+# sections first, so an item in several feeds gets the section's region; the main
+# feed last, for what is in no section (politics, courts, sport)
+feeds = ["ireland", "munster", "europe", "world", "business", "news"]
+kind = "news"
+spoken = ["rte news", "rte", "rté", "r.t.e.", "r t e"]
+region = "ireland"
+# on request: an article is read only when the person asks for its details, never
+# ahead in the background. robots.txt allows general clients but blocks AI agents that
+# read pages for a person (ChatGPT-User); reading on request was chosen.
+# The text is in itemprop="articleBody" microdata.
+read_articles = "on_request"
+
+[sources.rte.feed_regions]
+world = "world"
+europe = "europe"
+
+[sources.rte.path_regions]   # the main feed, by the link's section
+"news/world/" = "world"
+"news/europe/" = "europe"
+"news/middle-east/" = "world"
+"news/uk/" = "world"
+"news/us/" = "world"
+"news/ukraine/" = "europe"
+"news/asia/" = "world"
+"news/africa/" = "world"
+
+[sources.rte.feed_names]
+munster = ["munster"]
+business = ["business news", "business"]
+
+[sources.rte.endpoints]
+ireland = "https://www.rte.ie/feeds/rss/?index=/news/ireland/"
+munster = "https://www.rte.ie/feeds/rss/?index=/news/munster/"   # ~20 days of items: Cork's region
+world = "https://www.rte.ie/feeds/rss/?index=/news/world/"
+europe = "https://www.rte.ie/feeds/rss/?index=/news/europe/"
+business = "https://www.rte.ie/feeds/rss/?index=/news/business/"
+news = "https://www.rte.ie/feeds/rss/?index=/news/"
+# one article page, when asked for its details ({path}: from a stored link, checked)
+article = "https://www.rte.ie/{path}"
+
+[sources.weather]
+title = "Met Éireann (via weather.apis.ie)"
+about = "the weather for Cork — the forecast in words, four days ahead and the latest observation — from Met Éireann"   # said when asked "what are your sources?" (introspect.py)
+purpose = "The weather for the house's area: the regional forecast in words, the county's four days, the nearest station's latest observation (mowca/weather.py)"
+attribution = "Met Éireann"
+licence = "Met Éireann data, CC BY 4.0; credited when said"
+hosts = ["weather.apis.ie"]
+timeout_s = 8.0
+refresh_s = 1800.0     # the forecasts change a few times a day, observations hourly
+enabled = true
+
+[sources.weather.endpoints]
+# a GraphQL service read by GET; {query} is one of the fixed queries weather.py builds
+# from checked county and region names — never written by the LLM
+graphql = "https://weather.apis.ie/weather/api?query={query}"
+
+[sources.metpoint]
+title = "Met Éireann point forecast"
+about = "the forecast for any place in Ireland asked about by name, from Met Éireann"   # said when asked "what are your sources?" (introspect.py)
+purpose = "The forecast for a place anywhere in Ireland asked about by name — \"what's the weather in Dingle?\" — at its coordinates from data/ie-places.tsv (mowca/weather.py)"
+attribution = "Met Éireann"
+licence = "Met Éireann open data, CC BY 4.0"
+hosts = ["openaccess.pf.api.met.ie"]
+timeout_s = 8.0
+enabled = true
+# Its https address answers 404 (Azure gateway); the forecast is public and
+# the request carries only coordinates, so plain http is allowed for this source alone.
+plain_http = true
+
+[sources.metpoint.endpoints]
+# {lat} and {long}: numbers from the gazetteer, never text from the LLM
+locationforecast = "http://openaccess.pf.api.met.ie/metno-wdb2ts/locationforecast?lat={lat};long={long}"
+
+[sources.bunamo]
+title = "BuNaMo — the Irish National Morphology Database (Foras na Gaeilge)"
+about = "Irish grammar from BuNaMo, Foras na Gaeilge's National Morphology Database — every noun's gender, declension, genitive and plural, every verb's forms, to the Official Standard — kept on the Pi, refreshed weekly"   # said when asked "what are your sources?" (introspect.py)
+purpose = "Irish grammar from the authority, never from memory (mowca/gaeilge.py): the database behind teanglann.ie's grammar pages — 30,708 nouns, 8,737 adjectives, 3,359 verbs (~60 forms each), the prepositions with their pronouns; human-verified, An Caighdeán Oifigiúil; the whole repository downloaded as one zip into ~/.mowca/gaeilge.db at first start and weekly at night"
+attribution = "Foras na Gaeilge (BuNaMo, by Michal Boleslav Měchura)"
+licence = "Open Database Licence (ODbL) 1.0 and Database Contents Licence (DbCL) 1.0 — attribution and share-alike"
+hosts = ["codeload.github.com"]
+timeout_s = 180.0
+refresh_s = 604800.0    # weekly, at night (gaeilge.REFRESH_S)
+enabled = true
+
+[sources.bunamo.endpoints]
+# GitHub's archive of the repository's main branch (~16 MB zip of 42,843 small XML files)
+zip = "https://codeload.github.com/michmech/BuNaMo/zip/refs/heads/master"
+
+[sources.wiktionary_ga]
+title = "Wiktionary's Irish entries (the kaikki.org extract)"
+about = "Irish words from Wiktionary — meanings, pronunciation by dialect, example sentences — through kaikki.org's machine-readable extract, kept on the Pi, refreshed weekly"   # said when asked "what are your sources?" (introspect.py)
+purpose = "What an Irish word means, how it is pronounced (IPA, Munster first), example sentences with their English, etymology (mowca/gaeilge.py): the English Wiktionary's ~39,000 Irish entries as kaikki.org extracts them (wiktextract), one JSON line each, ~110 MB, downloaded whole into ~/.mowca/gaeilge.db at first start and weekly at night — Wiktionary itself is never called on a turn"
+attribution = "Wiktionary contributors, via kaikki.org (Tatu Ylonen's wiktextract)"
+licence = "CC BY-SA 4.0 (Wiktionary); kaikki.org asks for attribution to Wiktionary and to itself"
+hosts = ["kaikki.org"]
+timeout_s = 600.0
+refresh_s = 604800.0
+enabled = true
+
+[sources.wiktionary_ga.endpoints]
+irish = "https://kaikki.org/dictionary/Irish/kaikki.org-dictionary-Irish.jsonl"
+
+[sources.tatoeba]
+title = "Tatoeba — sentences in Irish with their English"
+about = "example sentences in Irish with their English, from the Tatoeba project, kept on the Pi, refreshed weekly"   # said when asked "what are your sources?" (introspect.py)
+purpose = "Example sentences for an Irish word (mowca/gaeilge.py): Tatoeba's ~3,000 Irish sentences, the links to their English translations and the English sentences themselves (25 MB compressed; only the linked ones are kept, ~2,400 pairs), downloaded into ~/.mowca/gaeilge.db at first start and weekly at night"
+attribution = "the Tatoeba project and its contributors"
+licence = "CC BY 2.0 FR (the sentences); attribution to Tatoeba"
+hosts = ["downloads.tatoeba.org"]
+timeout_s = 300.0
+refresh_s = 604800.0
+enabled = true
+
+[sources.tatoeba.endpoints]
+sentences = "https://downloads.tatoeba.org/exports/per_language/gle/gle_sentences.tsv.bz2"
+links = "https://downloads.tatoeba.org/exports/per_language/gle/gle-eng_links.tsv.bz2"
+english = "https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2"
+
+[sources.gramadoir]
+title = "An Gramadóir — Kevin Scannell's Irish grammar checker"
+about = "An Gramadóir, Kevin Scannell's Irish grammar checker, asked when someone wants their Irish checked"   # said when asked "what are your sources?" (introspect.py)
+purpose = "\"Is 'tá mé go maith' correct Irish?\", \"check my Irish: …\" (mowca/gaeilge.py): the Irish text is posted to An Gramadóir's web API, which answers with each issue it finds (its text, a message in English); only text the person gives, only when asked; the one call to the network on a turn about Irish. Kevin Scannell issues client ids by email (kscanne at gmail) — Alex's is `client` below"
+attribution = "An Gramadóir, Kevin P. Scannell (cadhan.com)"
+licence = "GPL-2.0 (the checker); the web API is free, no rate limit, 16 KB a request; an approved client id may be required later"
+hosts = ["cadhan.com"]
+timeout_s = 8.0
+enabled = true
+client = "YOUR-CLIENT-ID"     # the `cliant` id An Gramadóir's API asks for — ask An Gramadóir's maintainers for your own (gaeilge.Desk.check)
+
+[sources.gramadoir.endpoints]
+# POST teacs (the Irish text), teanga (the language of the messages: en), cliant
+check = "https://cadhan.com/api/gramadoir/1.0"
+
+[sources.abair]
+title = "abair.ie (Trinity College Dublin) — Irish speech synthesis"
+about = "Irish said in a real Irish voice, from abair.ie at Trinity College Dublin"   # said when asked "what are your sources?" (introspect.py)
+purpose = "How something is said in Irish, when asked: \"how do you say thank you in Irish?\" — the Irish text in, Neasa's (Munster) voice out (mowca/irish.py)"
+attribution = "abair.ie"
+licence = "abair.ie public API (research service, Trinity College Dublin): low volume, answers kept and reused"
+hosts = ["api.abair.ie"]
+timeout_s = 8.0
+enabled = true
+
+[sources.abair.endpoints]
+# POST {synthinput: {text}, voiceparams: {languageCode, name}, audioconfig} — only the
+# Irish text Mowca wants said is sent
+synthesis = "https://api.abair.ie/v3/synthesis"
+
+[sources.duckduckgo]
+title = "DuckDuckGo search"
+about = "web searches, when I'm asked to think something through — the pages found are read one by one"
+purpose = "\"Think this through\": the Spark searches the web when a question may have changed since it was trained (who holds an office, results, prices, recent events) — DuckDuckGo's lite page; the pages it then reads are fetched by mowca/web.py, outside this list (decided 5 Oct 2026: the list is for APIs, not every page a search finds), never a LAN address, robots.txt respected, every fetch logged"
+attribution = "DuckDuckGo"
+licence = "DuckDuckGo's lite HTML page: occasional searches a person asked for, never in the background"
+hosts = ["html.duckduckgo.com", "lite.duckduckgo.com"]
+timeout_s = 8.0
+enabled = true
+
+[sources.duckduckgo.endpoints]
+# the HTML page answers a GET with a bot check but a POST (a form) normally, and kept
+# answering six in a row; the lite page answers a GET but blocks after ~3 searches in a
+# row, for a few minutes — so html first, lite when it fails
+html = "https://html.duckduckgo.com/html/"
+lite = "https://lite.duckduckgo.com/lite/?q={q}"
+
+[sources.frankfurter]
+title = "frankfurter.app (ECB exchange rates)"
+about = "exchange rates — the European Central Bank's daily reference rates, from frankfurter.app"   # said when asked "what are your sources?" (introspect.py)
+purpose = "Currency conversion: \"how much is 37 złoty in euro?\", \"$50 in euro\", \"the pound to euro rate\" — the ECB's reference rates for about thirty currencies against the euro, published on working days around 16:00 CET; read at start and every 3 hours, the last copy kept, every answer dated (mowca/currency.py)"
+attribution = "European Central Bank, via frankfurter.app"
+licence = "frankfurter.app: free, open-source API of ECB data; no key, a few requests a day"
+hosts = ["api.frankfurter.dev"]
+timeout_s = 8.0
+refresh_s = 10800.0    # the ECB publishes once a working day
+enabled = true
+
+[sources.frankfurter.endpoints]
+# fixed: the euro as the base, every currency the ECB lists; nothing from the LLM in the URL
+latest = "https://api.frankfurter.dev/v1/latest?base=EUR"
+
+[sources.edrdg]
+title = "EDRDG Japanese dictionaries"
+about = "Japanese words and kanji from the EDRDG's JMdict and KANJIDIC dictionaries and the Tatoeba example sentences — the files behind WWWJDIC — kept on the Pi, refreshed weekly"   # said when asked "what are your sources?" (introspect.py)
+purpose = "Japanese from the dictionary, never from memory (mowca/japanese.py): JMdict (words, readings, senses), KANJIDIC2 (every kanji's readings, meanings, strokes, grade, JLPT, frequency), the Tatoeba/Tanaka example sentences; downloaded whole into ~/.mowca/japanese.db at first start and weekly at night — WWWJDIC's own cgi-bin is closed to robots, so it is never called"
+attribution = "the Electronic Dictionary Research and Development Group (JMdict, KANJIDIC2) and the Tatoeba project (examples)"
+licence = "CC BY-SA 4.0 (JMdict, KANJIDIC2; the EDRDG licence asks for attribution and regular updates); the examples CC BY 2.0 FR"
+hosts = ["www.edrdg.org"]
+timeout_s = 180.0
+refresh_s = 604800.0    # weekly, at night (japanese.REFRESH_S)
+enabled = true
+
+[sources.edrdg.endpoints]
+kanjidic2 = "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz"
+jmdict = "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz"
+examples = "https://www.edrdg.org/pub/Nihongo/examples.utf.gz"
+
+[sources.kanjivg]
+title = "KanjiVG"
+about = "how each kanji is built, from KanjiVG"   # said when asked "what are your sources?" (introspect.py)
+purpose = "The parts a kanji is made of, with their places and roles (the radical, the phonetic part), for 'how is this kanji built?' (mowca/japanese.py); the latest release, found through GitHub's API, downloaded with the EDRDG files"
+attribution = "KanjiVG, copyright Ulrich Apel"
+licence = "CC BY-SA 3.0"
+hosts = ["api.github.com", "github.com", "objects.githubusercontent.com"]
+timeout_s = 180.0
+refresh_s = 604800.0
+enabled = true
+
+[sources.kanjivg.endpoints]
+latest = "https://api.github.com/repos/KanjiVG/kanjivg/releases/latest"
+# {date}: the release tag's digits (r20260714), validated by japanese.py
+xml = "https://github.com/KanjiVG/kanjivg/releases/download/r{date}/kanjivg-{date}.xml.gz"
